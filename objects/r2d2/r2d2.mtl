@@ -1,0 +1,63 @@
+# Blender 5.3.0 MTL File: 'None'
+# www.blender.org
+
+newmtl atlas-r2d2_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-r2d2_sw_PBR_Diffuse.jpg
+map_Ke atlas-r2d2_sw_PBR_Emission.jpg
+map_Bump -bm 0.500000 atlas-r2d2_sw_PBR_Normal.jpg
+
+newmtl r2-display-led
+Ns 0.000000
+Ka 1.000000 1.000000 1.000000
+Kd 0.000000 0.000000 0.000000
+Ks 0.500000 0.500000 0.500000
+Ke 7.200000 7.200000 7.200000
+Ni 1.500000
+d 1.000000
+illum 3
+
+newmtl r2-rear-logic-display
+Ns 1000.000000
+Ka 1.000000 1.000000 1.000000
+Kd 0.000687 0.000687 0.000687
+Ks 0.500000 0.500000 0.500000
+Ni 1.450000
+d 1.000000
+illum 2
+map_Ke teeces_rld_layout.jpg
+
+newmtl r2d2-front-logic-displays
+Ns 1000.000000
+Ka 1.000000 1.000000 1.000000
+Kd 0.000687 0.000687 0.000687
+Ks 0.500000 0.500000 0.500000
+Ni 1.450000
+d 1.000000
+illum 2
+map_Ke teeces_fld_layout.jpg
+
+newmtl r2d2-front-psi-glass
+Ns 115.780014
+Ka 1.000000 1.000000 1.000000
+Kd 0.800000 0.021542 0.010093
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.700000
+d 1.000000
+illum 2
+
+newmtl r2d2-rear-psi-glass
+Ns 93.614037
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 0.783537 0.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.700000
+d 1.000000
+illum 2

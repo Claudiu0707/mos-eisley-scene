@@ -18,24 +18,26 @@ namespace gps {
 
     //update the camera internal parameters following a camera move event
     void Camera::move(MOVE_DIRECTION direction, float speed) {
+        glm::vec3 delta(0.0f);
         switch (direction) {
             case MOVE_FORWARD:
-                cameraPosition += cameraFrontDirection * speed;
-                cameraTarget   += cameraFrontDirection * speed;
+                delta += cameraFrontDirection * speed;
                 break;
             case MOVE_BACKWARD:
-                cameraPosition += cameraFrontDirection * -speed;
-                cameraTarget   += cameraFrontDirection * speed;
+                delta += cameraFrontDirection * -speed;
                 break;
             case MOVE_LEFT:
-                cameraPosition += cameraRightDirection * -speed;
-                cameraTarget   += cameraRightDirection * -speed;
+                delta += cameraRightDirection * -speed;
                 break;
             case MOVE_RIGHT:
-                cameraPosition += cameraRightDirection * speed;
-                cameraTarget   += cameraRightDirection * speed;
+                delta += cameraRightDirection * speed;
                 break;
         }
+
+        // lock y-axis movement
+        delta.y = 0;
+        cameraPosition += delta;
+        cameraTarget += delta;
     }
 
     //update the camera internal parameters following a camera rotate event

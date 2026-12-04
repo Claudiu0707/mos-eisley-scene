@@ -1,0 +1,14 @@
+# Blender 5.3.0 MTL File: 'None'
+# www.blender.org
+
+newmtl SWprops2_mat
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd SWprops2_BaseColor.jpg
+map_Ns SWprops2_Roughness.jpg
+map_refl SWprops2_Metallic.jpg
+map_Bump -bm 1.000000 SWprops2_NormaL_GL.jpg

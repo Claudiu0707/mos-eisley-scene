@@ -1,0 +1,166 @@
+# Blender 5.3.0 MTL File: 'None'
+# www.blender.org
+
+newmtl atlas-swsc-belly_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-belly_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-belly_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-bridge-windows
+Ns 784.489807
+Ka 0.818182 0.818182 0.818182
+Kd 0.071487 0.071487 0.071487
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+
+newmtl atlas-swsc-bridge_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-bridge_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-bridge_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-fuselage-bottom_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-fuselage-bottom_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-fuselage-bottom_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-fusionengine-base_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-fusionengine-base_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-fusionengine-base_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-fusionengine-details-main_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-fusionengine-details-main_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-fusionengine-details-main_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-fusionengine-details_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-fusionengine-details_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-fusionengine-details_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-loadingdocks_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-loadingdocks_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-loadingdocks_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-plates-middlewall_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-plates-middlewall_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-plates-middlewall_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-ramp_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-ramp_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-ramp_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-sidewall-mid_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-sidewall-mid_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-sidewall-mid_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-sidewallrear-rooftopmid_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-sidewallrear-rooftopmid_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-sidewallrear-rooftopmid_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-skirts_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-skirts_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-skirts_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-top-front-center_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-top-front-center_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-top-front-center_tm_PBR_Normal.jpg
+
+newmtl atlas-swsc-treads_Baked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd atlas-swsc-treads_tm_PBR_Diffuse.jpg
+map_Bump -bm 1.000000 atlas-swsc-treads_tm_PBR_Normal.jpg

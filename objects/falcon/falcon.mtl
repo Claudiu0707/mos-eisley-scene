@@ -1,0 +1,88 @@
+# Blender 5.3.0 MTL File: 'None'
+# www.blender.org
+
+newmtl Material.001
+Ns 360.000000
+Ka 1.000000 1.000000 1.000000
+Kd 0.800000 0.800000 0.800000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+
+newmtl Tex_0095_1.dds
+Ns 96.596176
+Ka 0.625455 0.625455 0.625455
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+map_Kd Falcon_Main_COLOR.png
+map_Bump -bm 0.300000 Falcon_Main_NORMAL.png
+
+newmtl Tex_0095_2.dds
+Ns 177.595963
+Ka 0.821818 0.821818 0.821818
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+map_Kd Falcon_Details_COLOR.png
+map_Bump -bm 0.300000 Falcon_Details_NORMAL.png
+
+newmtl Tex_0095_3.dds
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+map_Kd Falcon_Gear_COLOR.png
+map_Ns Falcon_Gear_ROUGHNESS.png
+map_Bump -bm 0.300000 Falcon_Gear_NORMAL.png
+
+newmtl Tex_0095_3.dds.002
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+map_Kd Falcon_Gear_COLOR.png
+map_Ns Falcon_Gear_ROUGHNESS.png
+map_Bump -bm 0.300000 Falcon_Gear_NORMAL.png
+
+newmtl Tex_0095_3.dds.003
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+map_Kd Falcon_Gear_COLOR.png
+map_Ns Falcon_Gear_ROUGHNESS.png
+map_Bump -bm 0.300000 Falcon_Gear_NORMAL.png
+
+newmtl Tex_0095_3.dds.004
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+map_Kd Falcon_Gear_COLOR.png
+map_Ns Falcon_Gear_ROUGHNESS.png
+map_Bump -bm 0.300000 Falcon_Gear_NORMAL.png
+
+newmtl Tex_5040_1.dds
+Ns 346.578705
+Ka 1.000000 1.000000 1.000000
+Kd 0.000000 0.000000 0.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 0.858182
+illum 6
