@@ -84,6 +84,6 @@ void main()
     vec3 color = min((ambient + (1.0f - shadow)*diffuse) * texture(diffuseTexture, fTexCoords).rgb + (1.0f - shadow)* specular * texture(specularTexture, fTexCoords).rgb, 1.0f);
 
     float fogFactor = computeFog();
-    vec4 fogColor = vec4(0.5f, 0.5f, 0.5f, 1.0f);
+    vec4 fogColor = vec4(1.0f, 0.91f, 0.722f, 1.0f);
     fColor = fogColor * (1.0f - fogFactor) + vec4(color, 1.0f) * fogFactor;
 }

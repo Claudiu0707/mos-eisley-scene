@@ -60,8 +60,8 @@ GLboolean pressedKeys[1024];
 GLuint shadowMapFBO;
 GLuint depthMapTexture;
 gps::Shader depthMapShader;
-const unsigned int SHADOW_WIDTH = 16384;
-const unsigned int SHADOW_HEIGHT = 16384;
+const unsigned int SHADOW_WIDTH = 8192;
+const unsigned int SHADOW_HEIGHT = 8192;
 
 // shaders
 gps::Shader myBasicShader;
@@ -75,6 +75,9 @@ gps::Model3D ground;
 glm::mat4 groundModel;
 GLint texTilingLoc;
 
+// rendering settings
+GLenum renderMode = GL_FILL;
+
 
 gps::Model3D arch, crate01, crate02, house01, house02, prop01, prop02, prop03, prop04, prop05, tent, tower01, tower02, vap, sandcrawler,
 			 stardestroyer, tiefighter, falcon, r2d2;
@@ -82,6 +85,28 @@ std::vector<glm::mat4>  archInstances, crate01Instances, crate02Instances, house
 						prop02Instances, prop03Instances, prop04Instances, prop05Instances, tentInstances, tower01Instances,
 						tower02Instances, vapInstances, sandcrawlerInstances, sdInstances, tfInstances, mfInstances, r2d2Instance;
 void instantiateObjects();
+
+// Animation
+#define ANIM_MOVE   0   // values = how much to move on x, y, z (in the object's local space)
+#define ANIM_ROTATE 1   // values = how many degrees to rotate around x, y, z (around the object's center)
+#define ANIM_WAIT   2   // do nothing, just wait
+#define ANIM_TURN   3
+// keeps the state of one animated object
+struct Animation {
+	glm::mat4* matrix;       // pointer to the model matrix of the instance we animate
+	glm::mat4 startMatrix;   // the initial matrix, used to restart the loop
+	int step = 0;            // which animate() call from the sequence is running now
+	float timer = 0.0f;      // how long the current step has been running
+};
+
+Animation r2d2Anim;
+Animation formationAnim;      // animates the invisible "leader" of the formation
+glm::mat4 formationMatrix;    // the leader's matrix
+glm::mat4 tieOffset[3];       // where each TIE sits relative to the leader
+const float FWD = -1.0f;      // direction the TIEs fly in; set it to 1.0f if they fly backwards
+
+float deltaTime = 0.0f;      // time between frames, so the speed doesn't depend on the FPS
+float lastFrameTime = 0.0f;
 
 GLenum glCheckError_(const char *file, int line)
 {
@@ -132,6 +157,12 @@ void keyboardCallback(GLFWwindow* window, int key, int scancode, int action, int
 	if (key == GLFW_KEY_LEFT_SHIFT) {
 		if (action == GLFW_PRESS)   cameraSpeed = 0.2f;
 		if (action == GLFW_RELEASE) cameraSpeed = 0.1f;
+	}
+
+	if (action == GLFW_PRESS) {
+		if (key == GLFW_KEY_1) renderMode = GL_FILL;
+		if (key == GLFW_KEY_2) renderMode = GL_LINE;
+		if (key == GLFW_KEY_3) renderMode = GL_POINT;
 	}
 }
 
@@ -339,11 +370,109 @@ void initFBO() {
 }
 
 glm::mat4 computeLightSpaceTrMatrix() {
-	glm::mat4 lightView = glm::lookAt(lightDir * 150.0f, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-	const GLfloat near_plane = 1.0f, far_plane = 300.0f;
-	glm::mat4 lightProjection = glm::ortho(-75.0f, 75.0f, -75.0f, 75.0f, near_plane, far_plane);
+	glm::mat4 lightView = glm::lookAt(lightDir * 100.0f, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+	const GLfloat near_plane = 5.0f, far_plane = 200.0f;
+	glm::mat4 lightProjection = glm::ortho(-65.0f, 45.0f, -45.0f, 55.0f, near_plane, far_plane);
 	glm::mat4 lightSpaceTrMatrix = lightProjection * lightView;
 	return lightSpaceTrMatrix;
+}
+
+// ---------------- ANIMATION FUNCTIONS ----------------
+void setupAnimation(Animation& anim, glm::mat4& instanceMatrix) {
+	anim.matrix = &instanceMatrix;
+	anim.startMatrix = instanceMatrix;
+	anim.step = 0;
+	anim.timer = 0.0f;
+}
+
+// puts the object back where it started and begins the sequence again
+void restartAnimation(Animation& anim) {
+	*anim.matrix = anim.startMatrix;
+	anim.step = 0;
+	anim.timer = 0.0f;
+}
+
+// does one frame of an instruction. The full "values" amount is spread over "duration" seconds.
+// When the time runs out it goes to the next step of the sequence.
+void animate(Animation& anim, int instruction, glm::vec3 values, float duration) {
+	float dt = deltaTime;
+	if (anim.timer + dt > duration) {
+		dt = duration - anim.timer;   // don't go past the end of the step
+	}
+	float fraction = dt / duration;    // how much of the step we do in this frame
+
+	glm::mat4& m = *anim.matrix;
+
+	if (instruction == ANIM_MOVE) {
+		m = glm::translate(m, values * fraction);
+	}
+	else if (instruction == ANIM_ROTATE) {
+		m = glm::rotate(m, glm::radians(values.x * fraction), glm::vec3(1.0f, 0.0f, 0.0f));
+		m = glm::rotate(m, glm::radians(values.y * fraction), glm::vec3(0.0f, 1.0f, 0.0f));
+		m = glm::rotate(m, glm::radians(values.z * fraction), glm::vec3(0.0f, 0.0f, 1.0f));
+	} else if (instruction == ANIM_TURN) {
+		// a little forward and a little rotation every frame = a curve
+		m = glm::translate(m, glm::vec3(0.0f, 0.0f, values.z * fraction));
+		m = glm::rotate(m, glm::radians(values.y * fraction), glm::vec3(0.0f, 1.0f, 0.0f));
+	}
+
+	anim.timer += dt;
+	if (anim.timer >= duration) {
+		anim.timer = 0.0f;
+		anim.step++;
+	}
+}
+
+// R2-D2 patrols a small square in the market, looks around, then does a happy spin
+void animateR2D2() {
+	switch (r2d2Anim.step) {
+		// walk a 3x3 square
+		case 0:  animate(r2d2Anim, ANIM_MOVE,   glm::vec3(0.0f, 0.0f, 3.0f),  2.0f); break;
+		case 1:  animate(r2d2Anim, ANIM_ROTATE, glm::vec3(0.0f, 90.0f, 0.0f), 1.0f); break;
+		case 2:  animate(r2d2Anim, ANIM_MOVE,   glm::vec3(0.0f, 0.0f, 3.0f),  2.0f); break;
+		case 3:  animate(r2d2Anim, ANIM_ROTATE, glm::vec3(0.0f, 90.0f, 0.0f), 1.0f); break;
+		case 4:  animate(r2d2Anim, ANIM_MOVE,   glm::vec3(0.0f, 0.0f, 3.0f),  2.0f); break;
+		case 5:  animate(r2d2Anim, ANIM_ROTATE, glm::vec3(0.0f, 90.0f, 0.0f), 1.0f); break;
+		case 6:  animate(r2d2Anim, ANIM_MOVE,   glm::vec3(0.0f, 0.0f, 3.0f),  2.0f); break;
+		case 7:  animate(r2d2Anim, ANIM_ROTATE, glm::vec3(0.0f, 90.0f, 0.0f), 1.0f); break;
+			// look left, look right, back to the front
+		case 8:  animate(r2d2Anim, ANIM_ROTATE, glm::vec3(0.0f, 30.0f, 0.0f),  0.5f); break;
+		case 9:  animate(r2d2Anim, ANIM_ROTATE, glm::vec3(0.0f, -60.0f, 0.0f), 1.0f); break;
+		case 10: animate(r2d2Anim, ANIM_ROTATE, glm::vec3(0.0f, 30.0f, 0.0f),  0.5f); break;
+			// happy spin
+		case 11: animate(r2d2Anim, ANIM_ROTATE, glm::vec3(0.0f, 360.0f, 0.0f), 1.5f); break;
+		case 12: animate(r2d2Anim, ANIM_WAIT,   glm::vec3(0.0f),               1.0f); break;
+		default: restartAnimation(r2d2Anim); break;
+	}
+}
+
+// the formation flies a racetrack path over the city
+void animateFormation() {
+	switch (formationAnim.step) {
+		case 0: animate(formationAnim, ANIM_MOVE, glm::vec3(0.0f, -6.0f, FWD * 800.0f),   5.0f); break; // dive over the center
+		case 1: animate(formationAnim, ANIM_TURN, glm::vec3(0.0f, 180.0f, FWD * 110.0f), 0.5f); break; // wide U-turn
+		case 2: animate(formationAnim, ANIM_MOVE, glm::vec3(0.0f, 6.0f, FWD * 1600.0f),   10.0f); break; // long pass, climb back
+		case 3: animate(formationAnim, ANIM_TURN, glm::vec3(0.0f, 180.0f, FWD * 110.0f), 0.5f); break; // wide U-turn
+		case 4: animate(formationAnim, ANIM_MOVE, glm::vec3(0.0f, 0.0f, FWD * 800.0f),    5.0f); break; // back to start
+		default: restartAnimation(formationAnim); break;
+	}
+}
+
+void initAnimations() {
+	setupAnimation(r2d2Anim, r2d2Instance[0]);
+	formationMatrix = tfInstances[1];   // the middle TIE is the leader
+	for (int i = 0; i < 3; i++) {
+		tieOffset[i] = glm::inverse(formationMatrix) * tfInstances[i];
+	}
+	setupAnimation(formationAnim, formationMatrix);
+}
+
+void updateAnimations() {
+	animateR2D2();
+	animateFormation();
+	for (int i = 0; i < 3; i++) {
+		tfInstances[i] = formationMatrix * tieOffset[i];   // each TIE follows the leader
+	}
 }
 
 void renderObject(gps::Shader& shader, gps::Model3D& object, const glm::mat4& modelMatrix, float texTiling = 1.0f, bool depthPass = false) {
@@ -390,7 +519,9 @@ void renderScene() {
 	for (const glm::mat4& m : r2d2Instance)  renderObject(depthMapShader, r2d2,  m, 1.0f, true);
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
+
 	// main framebuffer rendering
+	glPolygonMode(GL_FRONT_AND_BACK, renderMode);
 	glViewport(0, 0, retina_width, retina_height);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	myBasicShader.useShaderProgram();
@@ -426,6 +557,7 @@ void renderScene() {
 	for (const glm::mat4& m : mfInstances)  renderObject(myBasicShader, falcon,  m, 1.0f);
 	for (const glm::mat4& m : r2d2Instance)  renderObject(myBasicShader, r2d2,  m, 1.0f);
 
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	skybox.Draw(skyboxShader, view, projection);
 }
 
@@ -450,10 +582,18 @@ int main(int argc, const char * argv[]) {
 	initUniforms();
 	initFBO();
     setWindowCallbacks();
+	initAnimations();
+
 
 	glCheckError();
 	// application loop
 	while (!glfwWindowShouldClose(myWindow.getWindow())) {
+		float currentFrameTime = (float) glfwGetTime();
+		deltaTime = currentFrameTime - lastFrameTime;
+		lastFrameTime = currentFrameTime;
+		updateAnimations();
+
+
         processMovement();
 	    renderScene();
 
@@ -475,9 +615,15 @@ void instantiateObjects() {
 
 	// special objects
 	sandcrawlerInstances.push_back(placeObject(glm::vec3(80.0, GROUND_Y, 0),125.0f,1.0f));
-	sdInstances.push_back(placeObject(glm::vec3(-50.0, 130, 140), -45.0f, 0.1f));
-	sdInstances.push_back(placeObject(glm::vec3(30.0, 90, 170), -65.0f, 0.1f));
-	tfInstances.push_back(placeObject(glm::vec3(0.0, 30, 5),0.0f, 1.0f));
+	// star destroyers
+	sdInstances.push_back(placeObject(glm::vec3(-20.0f, 72.0f, 56.0f), -45.0f, 0.04f));
+	sdInstances.push_back(placeObject(glm::vec3( 12.0f, 56.0f, 68.0f), -65.0f, 0.04f));
+	// flying tf
+	tfInstances.push_back(placeObject(glm::vec3(-15.0, 32, 7),0.0f, 1.0f));
+	tfInstances.push_back(placeObject(glm::vec3(0.0, 37, 5),0.0f, 1.0f));
+	tfInstances.push_back(placeObject(glm::vec3(15.0, 32, 5),0.0f, 1.0f));
+
+
 	tfInstances.push_back(placeObject(glm::vec3(-60.0, GROUND_Y, 0),-90.0f, 1.0f));
 	tfInstances.push_back(placeObject(glm::vec3(-50.0, GROUND_Y, 13),68.0f, 1.0f));
 	tfInstances.push_back(placeObject(glm::vec3(-57.0, GROUND_Y, -10),-39.0f, 1.0f));
