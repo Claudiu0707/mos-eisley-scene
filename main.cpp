@@ -33,6 +33,15 @@ glm::mat3 normalMatrix;
 // light parameters
 glm::vec3 lightDir;
 glm::vec3 lightColor;
+const int NR_POINT_LIGHTS = 4;
+glm::vec3 pointLights[NR_POINT_LIGHTS] = {
+	glm::vec3( 22.5f, 0.7f,   4.5f),
+	glm::vec3(-13.5f, 0.7f,   4.5f),
+	glm::vec3(  4.5f, 0.7f,  13.5f),
+	glm::vec3( -4.5f, 0.7f,  14.5f),
+};
+glm::vec3 pointLightColor(3.0f, 1.8f, 0.6f);
+
 
 // shader uniform locations
 GLint viewLoc;
@@ -78,12 +87,17 @@ GLint texTilingLoc;
 // rendering settings
 GLenum renderMode = GL_FILL;
 
+float atstSwing = 0.0f;              // current hip angle (degrees)
+const float ATST_HIP_Y = 4.25f;      // hip pivot, from the model
+const float ATST_HIP_Z = -1.92f;
+const float ATST_SWING = 15.0f;      // max leg swing
 
 gps::Model3D arch, crate01, crate02, house01, house02, prop01, prop02, prop03, prop04, prop05, tent, tower01, tower02, vap, sandcrawler,
-			 stardestroyer, tiefighter, falcon, r2d2;
+stardestroyer, tiefighter, falcon, r2d2, atstHead, atstLegsL, atstLegsR, atstFeetL, atstFeetR;
+
 std::vector<glm::mat4>  archInstances, crate01Instances, crate02Instances, house01Instances, house02Instances, prop01Instances,
 						prop02Instances, prop03Instances, prop04Instances, prop05Instances, tentInstances, tower01Instances,
-						tower02Instances, vapInstances, sandcrawlerInstances, sdInstances, tfInstances, mfInstances, r2d2Instance;
+						tower02Instances, vapInstances, sandcrawlerInstances, sdInstances, tfInstances, mfInstances, r2d2Instance, atstInstances;
 void instantiateObjects();
 
 // Animation
@@ -101,6 +115,8 @@ struct Animation {
 
 Animation r2d2Anim;
 Animation formationAnim;      // animates the invisible "leader" of the formation
+Animation atstAnim;
+const float ATST_FWD = 1.0f;   // set to -1.0f if he walks backwards
 glm::mat4 formationMatrix;    // the leader's matrix
 glm::mat4 tieOffset[3];       // where each TIE sits relative to the leader
 const float FWD = -1.0f;      // direction the TIEs fly in; set it to 1.0f if they fly backwards
@@ -214,6 +230,29 @@ void processMovement() {
 		moved = true;
 	}
 
+	// ---- Millennium Falcon controls ----
+	const float falconSpeed = 15.0f;     // units per second
+	const float falconRotSpeed = 60.0f;  // degrees per second
+	glm::mat4& falcon = mfInstances[0];
+
+	// arrow keys: move in world space (X/Z plane)
+	glm::vec3 falconMove(0.0f);
+	if (pressedKeys[GLFW_KEY_UP])    falconMove.z -= 1.0f;
+	if (pressedKeys[GLFW_KEY_DOWN])  falconMove.z += 1.0f;
+	if (pressedKeys[GLFW_KEY_LEFT])  falconMove.x -= 1.0f;
+	if (pressedKeys[GLFW_KEY_RIGHT]) falconMove.x += 1.0f;
+	if (falconMove != glm::vec3(0.0f)) {
+		falcon = glm::translate(glm::mat4(1.0f), falconMove * falconSpeed * deltaTime) * falcon;
+	}
+
+	// Q / E: rotate around its own vertical axis
+	if (pressedKeys[GLFW_KEY_Q]) {
+		falcon = glm::rotate(falcon, glm::radians( falconRotSpeed * deltaTime), glm::vec3(0.0f, 1.0f, 0.0f));
+	}
+	if (pressedKeys[GLFW_KEY_E]) {
+		falcon = glm::rotate(falcon, glm::radians(-falconRotSpeed * deltaTime), glm::vec3(0.0f, 1.0f, 0.0f));
+	}
+
 	if (moved) {
 		view = myCamera.getViewMatrix();
 		myBasicShader.useShaderProgram();
@@ -242,7 +281,7 @@ void initOpenGLState() {
     glEnable(GL_FRAMEBUFFER_SRGB);
 	glEnable(GL_DEPTH_TEST); // enable depth-testing
 	glDepthFunc(GL_LESS); // depth-testing interprets a smaller value as "closer"
-	glEnable(GL_CULL_FACE); // cull face
+	// glEnable(GL_CULL_FACE); // cull face
 	glCullFace(GL_BACK); // cull back face
 	glFrontFace(GL_CCW); // GL_CCW for counter clock-wise
 }
@@ -268,6 +307,11 @@ void initModels() {
 	tiefighter.LoadModel("objects/tiefighter/imp_fly_tiefighter.obj");
 	falcon.LoadModel("objects/falcon/falcon.obj");
 	r2d2.LoadModel("objects/r2d2/r2d2.obj");
+	atstHead.LoadModel("objects/atst/atst-head.obj");
+	atstLegsL.LoadModel("objects/atst/atst-legs-left.obj");
+	atstLegsR.LoadModel("objects/atst/atst-legs-right.obj");
+	atstFeetL.LoadModel("objects/atst/atst-feet-left.obj");
+	atstFeetR.LoadModel("objects/atst/atst-feet-right.obj");
 }
 
 void initShaders() {
@@ -322,6 +366,11 @@ void initUniforms() {
 	projectionLoc = glGetUniformLocation(myBasicShader.shaderProgram, "projection");
 	// send projection matrix to shader
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));	
+
+	// set point light
+	glUniform3fv(glGetUniformLocation(myBasicShader.shaderProgram, "pointLightPos"),
+				 NR_POINT_LIGHTS, glm::value_ptr(pointLights[0]));
+	glUniform3fv(glGetUniformLocation(myBasicShader.shaderProgram, "pointLightColor"), 1, glm::value_ptr(pointLightColor));
 
 	//set the light direction (direction towards the light)
 	lightDir = glm::vec3(0.0f, 1.0f, 1.0f);
@@ -446,6 +495,43 @@ void animateR2D2() {
 	}
 }
 
+void atstMatrices(glm::mat4& body, glm::mat4& legL, glm::mat4& legR) {
+	// lower the body when the legs spread, so the planted foot stays on the ground
+	float drop = -ATST_HIP_Y * (1.0f - cos(glm::radians(atstSwing)));
+	body = glm::translate(atstInstances[0], glm::vec3(0.0f, drop, 0.0f));
+
+	glm::vec3 hip(0.0f, ATST_HIP_Y, ATST_HIP_Z);
+	glm::mat4 toHip = glm::translate(body, hip);
+	glm::mat4 back  = glm::translate(glm::mat4(1.0f), -hip);
+	legL = toHip * glm::rotate(glm::mat4(1.0f), glm::radians( atstSwing), glm::vec3(1, 0, 0)) * back;
+	legR = toHip * glm::rotate(glm::mat4(1.0f), glm::radians(-atstSwing), glm::vec3(1, 0, 0)) * back;
+}
+
+void animateATST() {
+	const int STEPS = 6;          // must be even
+	const float STRIDE = 2.2f;    // matches a 15° swing, so the feet don't slide
+	const float STEP_TIME = 0.8f;
+
+	int s = atstAnim.step;
+	int walkStep = -1;
+	if (s < STEPS) walkStep = s;
+	else if (s > STEPS && s < 2 * STEPS + 1) walkStep = s - STEPS - 1;
+
+	if (walkStep >= 0) {
+		// one leg forward on even steps, the other on odd steps
+		float t = walkStep * STEP_TIME + atstAnim.timer;
+		atstSwing = ATST_SWING * sin(3.14159265f * t / STEP_TIME);
+		animate(atstAnim, ANIM_MOVE, glm::vec3(0.0f, 0.0f, ATST_FWD * STRIDE), STEP_TIME);
+	}
+	else if (s == STEPS || s == 2 * STEPS + 1) {
+		atstSwing = 0.0f;   // legs together while turning
+		animate(atstAnim, ANIM_ROTATE, glm::vec3(0.0f, 180.0f, 0.0f), 2.0f);
+	}
+	else {
+		restartAnimation(atstAnim);
+	}
+}
+
 // the formation flies a racetrack path over the city
 void animateFormation() {
 	switch (formationAnim.step) {
@@ -465,6 +551,7 @@ void initAnimations() {
 		tieOffset[i] = glm::inverse(formationMatrix) * tfInstances[i];
 	}
 	setupAnimation(formationAnim, formationMatrix);
+	setupAnimation(atstAnim, atstInstances[0]);
 }
 
 void updateAnimations() {
@@ -473,6 +560,7 @@ void updateAnimations() {
 	for (int i = 0; i < 3; i++) {
 		tfInstances[i] = formationMatrix * tieOffset[i];   // each TIE follows the leader
 	}
+	animateATST();
 }
 
 void renderObject(gps::Shader& shader, gps::Model3D& object, const glm::mat4& modelMatrix, float texTiling = 1.0f, bool depthPass = false) {
@@ -517,6 +605,14 @@ void renderScene() {
 	for (const glm::mat4& m : tfInstances)  renderObject(depthMapShader, tiefighter,  m, 1.0f, true);
 	for (const glm::mat4& m : mfInstances)  renderObject(depthMapShader, falcon,  m, 1.0f, true);
 	for (const glm::mat4& m : r2d2Instance)  renderObject(depthMapShader, r2d2,  m, 1.0f, true);
+
+	glm::mat4 atstBody, atstL, atstR;
+	atstMatrices(atstBody, atstL, atstR);
+	renderObject(depthMapShader, atstHead,  atstBody, 1.0f, true);
+	renderObject(depthMapShader, atstLegsL, atstL,    1.0f, true);
+	renderObject(depthMapShader, atstFeetL, atstL,    1.0f, true);
+	renderObject(depthMapShader, atstLegsR, atstR,    1.0f, true);
+	renderObject(depthMapShader, atstFeetR, atstR,    1.0f, true);
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
 
@@ -556,7 +652,11 @@ void renderScene() {
 	for (const glm::mat4& m : tfInstances)  renderObject(myBasicShader, tiefighter,  m, 1.0f);
 	for (const glm::mat4& m : mfInstances)  renderObject(myBasicShader, falcon,  m, 1.0f);
 	for (const glm::mat4& m : r2d2Instance)  renderObject(myBasicShader, r2d2,  m, 1.0f);
-
+	renderObject(myBasicShader, atstHead,  atstBody, 1.0f);
+	renderObject(myBasicShader, atstLegsL, atstL,    1.0f);
+	renderObject(myBasicShader, atstFeetL, atstL,    1.0f);
+	renderObject(myBasicShader, atstLegsR, atstR,    1.0f);
+	renderObject(myBasicShader, atstFeetR, atstR,    1.0f);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	skybox.Draw(skyboxShader, view, projection);
 }
@@ -615,9 +715,11 @@ void instantiateObjects() {
 
 	// special objects
 	sandcrawlerInstances.push_back(placeObject(glm::vec3(80.0, GROUND_Y, 0),125.0f,1.0f));
+	// atst
+	atstInstances.push_back(placeObject(glm::vec3(0.0f, GROUND_Y, 60.0f), 90.0f, 1.0f));
 	// star destroyers
-	sdInstances.push_back(placeObject(glm::vec3(-20.0f, 72.0f, 56.0f), -45.0f, 0.04f));
-	sdInstances.push_back(placeObject(glm::vec3( 12.0f, 56.0f, 68.0f), -65.0f, 0.04f));
+	sdInstances.push_back(placeObject(glm::vec3(-20.0f, 72.0f, 68.0f), -45.0f, 0.04f));
+	sdInstances.push_back(placeObject(glm::vec3( 12.0f, 56.0f, 80.0f), -65.0f, 0.04f));
 	// flying tf
 	tfInstances.push_back(placeObject(glm::vec3(-15.0, 32, 7),0.0f, 1.0f));
 	tfInstances.push_back(placeObject(glm::vec3(0.0, 37, 5),0.0f, 1.0f));

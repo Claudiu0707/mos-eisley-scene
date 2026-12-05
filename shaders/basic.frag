@@ -12,6 +12,9 @@ uniform mat4 model;
 uniform mat4 view;
 uniform mat3 normalMatrix;
 //lighting
+const int NR_POINT_LIGHTS = 4;
+uniform vec3 pointLightPos[NR_POINT_LIGHTS];
+uniform vec3 pointLightColor;
 uniform vec3 lightDir;
 uniform vec3 lightColor;
 // textures
@@ -26,8 +29,12 @@ vec3 diffuse;
 vec3 specular;
 float specularStrength = 0.5f;
 
-float computeFog()
-{
+// point light coefficients
+float constant = 1.0f;
+float linear = 0.22f;
+float quadratic = 0.20f;
+
+float computeFog() {
     vec4 fragmentPosEyeSpace = view * model * vec4(fPosition, 1.0f);
     float fogDensity = 0.005f;
     float fragmentDistance = length(fragmentPosEyeSpace);
@@ -49,6 +56,27 @@ float computeShadow() {
     float shadow = currentDepth - bias > closestDepth ? 1.0f : 0.0f;
 
     return shadow;
+}
+
+void computePointLight(vec3 lightPos) {
+    vec4 fragPosEye = view * model * vec4(fPosition, 1.0f);
+    vec3 normalEye = normalize(normalMatrix * fNormal);
+    vec3 viewDir = normalize(- fragPosEye.xyz);
+
+    vec3 lightPosEye = vec3(view * vec4(lightPos, 1.0f));
+    vec3 lightDirN = normalize(lightPosEye - fragPosEye.xyz);
+
+    //compute distance to light
+    float dist = length(lightPosEye - fragPosEye.xyz);
+    //compute attenuation
+    float att = 1.0f / (constant + linear * dist + quadratic * (dist * dist));
+
+    //compute light
+    ambient += att * ambientStrength * pointLightColor;
+    diffuse += att * max(dot(normalEye, lightDirN), 0.0f) * pointLightColor;
+    vec3 reflectDir = reflect(-lightDirN, normalEye);
+    float specCoeff = pow(max(dot(viewDir, reflectDir), 0.0f), 32);
+    specular += att * specularStrength * specCoeff * pointLightColor;
 }
 
 void computeDirLight()
@@ -73,15 +101,19 @@ void computeDirLight()
     vec3 reflectDir = reflect(-lightDirN, normalEye);
     float specCoeff = pow(max(dot(viewDir, reflectDir), 0.0f), 32);
     specular = specularStrength * specCoeff * lightColor;
+
+    float shadow = computeShadow();
+    diffuse *= (1.0f - shadow);
+    specular *= (1.0f - shadow);
 }
 
 void main() 
 {
     computeDirLight();
-
-    //compute final vertex color
-    float shadow = computeShadow();
-    vec3 color = min((ambient + (1.0f - shadow)*diffuse) * texture(diffuseTexture, fTexCoords).rgb + (1.0f - shadow)* specular * texture(specularTexture, fTexCoords).rgb, 1.0f);
+    for (int i = 0; i < NR_POINT_LIGHTS; i++) {
+        computePointLight(pointLightPos[i]);
+    }
+    vec3 color = min((ambient + diffuse) * texture(diffuseTexture, fTexCoords).rgb + specular * texture(specularTexture, fTexCoords).rgb, 1.0f);
 
     float fogFactor = computeFog();
     vec4 fogColor = vec4(1.0f, 0.91f, 0.722f, 1.0f);
