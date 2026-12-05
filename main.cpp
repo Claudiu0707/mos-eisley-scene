@@ -35,16 +35,17 @@ glm::vec3 lightDir;
 glm::vec3 lightColor;
 
 // shader uniform locations
-GLint modelLoc;
 GLint viewLoc;
 GLint projectionLoc;
 GLint normalMatrixLoc;
 GLint lightDirLoc;
 GLint lightColorLoc;
 
+int retina_width, retina_height;
+
 // camera
 gps::Camera myCamera(
-    glm::vec3(0.0f, 0.0f, 3.0f),
+    glm::vec3(0.0f, 0.0f, 0.0f),
     glm::vec3(0.0f, 0.0f, -10.0f),
     glm::vec3(0.0f, 1.0f, 0.0f));
 
@@ -54,6 +55,13 @@ double lastX = 512.0, lastY = 384.0;
 bool firstMouse = true, moved;
 
 GLboolean pressedKeys[1024];
+
+// shadows
+GLuint shadowMapFBO;
+GLuint depthMapTexture;
+gps::Shader depthMapShader;
+const unsigned int SHADOW_WIDTH = 16384;
+const unsigned int SHADOW_HEIGHT = 16384;
 
 // shaders
 gps::Shader myBasicShader;
@@ -73,6 +81,7 @@ gps::Model3D arch, crate01, crate02, house01, house02, prop01, prop02, prop03, p
 std::vector<glm::mat4>  archInstances, crate01Instances, crate02Instances, house01Instances, house02Instances, prop01Instances,
 						prop02Instances, prop03Instances, prop04Instances, prop05Instances, tentInstances, tower01Instances,
 						tower02Instances, vapInstances, sandcrawlerInstances, sdInstances, tfInstances, mfInstances, r2d2Instance;
+void instantiateObjects();
 
 GLenum glCheckError_(const char *file, int line)
 {
@@ -186,6 +195,8 @@ void initOpenGLWindow() {
 
 	// lock cursor inside window
 	glfwSetInputMode(myWindow.getWindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+
+	glfwGetFramebufferSize(myWindow.getWindow(), &retina_width, &retina_height);
 }
 
 void setWindowCallbacks() {
@@ -196,7 +207,7 @@ void setWindowCallbacks() {
 
 void initOpenGLState() {
 	glClearColor(0.7f, 0.7f, 0.7f, 1.0f);
-	glViewport(0, 0, myWindow.getWindowDimensions().width, myWindow.getWindowDimensions().height);
+	glViewport(0, 0, retina_width, retina_height);
     glEnable(GL_FRAMEBUFFER_SRGB);
 	glEnable(GL_DEPTH_TEST); // enable depth-testing
 	glDepthFunc(GL_LESS); // depth-testing interprets a smaller value as "closer"
@@ -236,6 +247,9 @@ void initShaders() {
 	skyboxShader.loadShader(
 		"shaders/skyboxShader.vert",
 		"shaders/skyboxShader.frag");
+
+	depthMapShader.loadShader("shaders/depthMap.vert",
+		"shaders/depthMap.frag");
 	skyboxShader.useShaderProgram();
 }
 
@@ -260,8 +274,6 @@ glm::mat4 placeObject(glm::vec3 pos, float rotationDeg = 0.0f, float scale = 1.0
 void initUniforms() {
 	myBasicShader.useShaderProgram();
 
-    // create model matrix
-	modelLoc = glGetUniformLocation(myBasicShader.shaderProgram, "model");
 
 	// get view matrix for current camera
 	view = myCamera.getViewMatrix();
@@ -274,7 +286,7 @@ void initUniforms() {
 
 	// create projection matrix
 	projection = glm::perspective(glm::radians(45.0f),
-                               (float)myWindow.getWindowDimensions().width / (float) myWindow.getWindowDimensions().height,
+                               (float)retina_width / (float) retina_height,
                                0.1f, 500.0f);
 	projectionLoc = glGetUniformLocation(myBasicShader.shaderProgram, "projection");
 	// send projection matrix to shader
@@ -298,131 +310,102 @@ void initUniforms() {
 	groundModel = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -1.5f, 0.0f));
 	groundModel = glm::scale(groundModel, glm::vec3(10.0f, 1.0f, 10.0f));
 
-	// TODO: instantiate objects (place later in another file)
-	const float GROUND_Y = -1.5f;
-
-	// Door direction. If ALL doors face the wrong way, change DOOR to 90, 180 or 270.
-	const float DOOR = 0.0f;
-	const float FACE_START = DOOR + 0.0f;    // door toward the start arch (+z)
-	const float FACE_END   = DOOR + 180.0f;  // door toward the end arch   (-z)
-	const float FACE_RIGHT = DOOR + 90.0f;   // door toward +x
-	const float FACE_LEFT  = DOOR - 90.0f;   // door toward -x
-
-	// sandcrawler
-	sandcrawlerInstances.push_back(placeObject(glm::vec3(0.0, GROUND_Y, 60),125.0f,1.0f));
-	sdInstances.push_back(placeObject(glm::vec3(-50.0, 60, 120), -45.0f, 0.05f));
-	sdInstances.push_back(placeObject(glm::vec3(0.0, 100, 80), -65.0f, 0.05f));
-	tfInstances.push_back(placeObject(glm::vec3(0.0, 30, 5),0.0f, 1.0f));
-	mfInstances.push_back(placeObject(glm::vec3(-50.0, 1, 30),0.0f, 0.5f));
-	r2d2Instance.push_back(placeObject(glm::vec3(0.0, GROUND_Y, 0),0.0f, 1.0f));
-
-	// ---------- ARCHES: start and end of the main street ----------
-	archInstances.push_back(placeObject(glm::vec3(0.0f, GROUND_Y,  -3.0f), 0.0f, 1.0f));
-	archInstances.push_back(placeObject(glm::vec3(0.0f, GROUND_Y, -52.0f), 0.0f, 1.0f));
-
-	// ---------- TOWERS ----------
-	tower01Instances.push_back(placeObject(glm::vec3(-29.0f, GROUND_Y,  -5.0f),  0.0f, 1.0f));
-	tower02Instances.push_back(placeObject(glm::vec3( 29.0f, GROUND_Y, -51.0f), 30.0f, 1.0f));
-	tower01Instances.push_back(placeObject(glm::vec3(  0.0f, GROUND_Y, -66.0f),  0.0f, 1.0f));   // seen through Arch 2
-
-	// ---------- HOUSES next to Arch 1 ----------
-	house01Instances.push_back(placeObject(glm::vec3(-8.0f, GROUND_Y, -4.0f), FACE_END, 1.0f));
-	house01Instances.push_back(placeObject(glm::vec3( 8.0f, GROUND_Y, -4.0f), FACE_END, 1.0f));
-
-	// ---------- INNER BLOCK: front-left ----------
-	house01Instances.push_back(placeObject(glm::vec3( -6.5f, GROUND_Y, -15.5f), FACE_RIGHT, 1.0f));
-	house01Instances.push_back(placeObject(glm::vec3(-13.5f, GROUND_Y, -15.5f), FACE_START, 1.0f));
-	house01Instances.push_back(placeObject(glm::vec3(-13.5f, GROUND_Y, -21.5f), FACE_END,   1.0f));
-
-	// ---------- INNER BLOCK: front-right ----------
-	house01Instances.push_back(placeObject(glm::vec3( 6.5f, GROUND_Y, -15.5f), FACE_LEFT,  1.0f));
-	house02Instances.push_back(placeObject(glm::vec3(13.5f, GROUND_Y, -15.5f), FACE_START, 1.0f));
-	house01Instances.push_back(placeObject(glm::vec3(13.5f, GROUND_Y, -21.5f), FACE_END,   1.0f));
-
-	// ---------- INNER BLOCK: back-left ----------
-	house01Instances.push_back(placeObject(glm::vec3( -6.5f, GROUND_Y, -40.5f), FACE_RIGHT, 1.0f));
-	house02Instances.push_back(placeObject(glm::vec3(-13.5f, GROUND_Y, -40.5f), FACE_END,   1.0f));
-	house01Instances.push_back(placeObject(glm::vec3(-13.5f, GROUND_Y, -34.5f), FACE_START, 1.0f));
-
-	// ---------- INNER BLOCK: back-right ----------
-	house01Instances.push_back(placeObject(glm::vec3( 6.5f, GROUND_Y, -40.5f), FACE_LEFT,  1.0f));
-	house02Instances.push_back(placeObject(glm::vec3(13.5f, GROUND_Y, -40.5f), FACE_END,   1.0f));
-	house01Instances.push_back(placeObject(glm::vec3(13.5f, GROUND_Y, -34.5f), FACE_START, 1.0f));
-
-	// ---------- OUTER LEFT (outside the ring street) ----------
-	house01Instances.push_back(placeObject(glm::vec3(-26.5f, GROUND_Y, -14.0f), FACE_RIGHT, 1.0f));
-	house02Instances.push_back(placeObject(glm::vec3(-26.5f, GROUND_Y, -20.0f), FACE_RIGHT, 1.0f));
-	house01Instances.push_back(placeObject(glm::vec3(-26.5f, GROUND_Y, -36.0f), FACE_RIGHT, 1.0f));
-	house01Instances.push_back(placeObject(glm::vec3(-26.5f, GROUND_Y, -42.0f), FACE_RIGHT, 1.0f));
-
-	// ---------- OUTER RIGHT ----------
-	house01Instances.push_back(placeObject(glm::vec3(26.5f, GROUND_Y, -14.0f), FACE_LEFT, 1.0f));
-	house01Instances.push_back(placeObject(glm::vec3(26.5f, GROUND_Y, -20.0f), FACE_LEFT, 1.0f));
-	house02Instances.push_back(placeObject(glm::vec3(26.5f, GROUND_Y, -36.0f), FACE_LEFT, 1.0f));
-	house01Instances.push_back(placeObject(glm::vec3(26.5f, GROUND_Y, -42.0f), FACE_LEFT, 1.0f));
-
-	// ---------- HOUSES next to Arch 2 ----------
-	house01Instances.push_back(placeObject(glm::vec3(-8.0f, GROUND_Y, -52.5f), FACE_START, 1.0f));
-	house02Instances.push_back(placeObject(glm::vec3( 8.0f, GROUND_Y, -52.5f), FACE_START, 1.0f));
-
-	// ---------- MARKET PLAZA (center of town) ----------
-	tentInstances.push_back(placeObject(glm::vec3(-4.5f, GROUND_Y, -23.5f),   45.0f, 1.0f));
-	tentInstances.push_back(placeObject(glm::vec3( 4.5f, GROUND_Y, -23.5f),  -45.0f, 1.0f));
-	tentInstances.push_back(placeObject(glm::vec3(-4.5f, GROUND_Y, -32.5f),  135.0f, 1.0f));
-	tentInstances.push_back(placeObject(glm::vec3( 4.5f, GROUND_Y, -32.5f), -135.0f, 1.0f));
-	vapInstances.push_back(placeObject(glm::vec3(  0.0f, GROUND_Y, -28.0f),    0.0f, 1.0f));            // centerpiece
-
-	// ---------- VAPORATORS ----------
-	vapInstances.push_back(placeObject(glm::vec3(  9.0f, GROUND_Y, -22.5f), 0.0f, 1.0f));
-	vapInstances.push_back(placeObject(glm::vec3( -9.0f, GROUND_Y, -33.5f), 0.0f, 1.0f));
-	vapInstances.push_back(placeObject(glm::vec3(-16.5f, GROUND_Y, -19.0f), 0.0f, 1.0f));
-	vapInstances.push_back(placeObject(glm::vec3( 16.5f, GROUND_Y, -37.5f), 0.0f, 1.0f));
-	vapInstances.push_back(placeObject(glm::vec3(-23.6f, GROUND_Y, -17.0f), 0.0f, 1.0f));
-	vapInstances.push_back(placeObject(glm::vec3( 23.6f, GROUND_Y, -39.0f), 0.0f, 1.0f));
-	vapInstances.push_back(placeObject(glm::vec3(  4.6f, GROUND_Y,  -6.5f), 0.0f, 1.0f));
-	vapInstances.push_back(placeObject(glm::vec3( -4.6f, GROUND_Y, -49.5f), 0.0f, 1.0f));
-
-	// ---------- CRATES ----------
-	crate01Instances.push_back(placeObject(glm::vec3( -6.6f, GROUND_Y, -21.8f),  15.0f, 1.0f));
-	crate02Instances.push_back(placeObject(glm::vec3( -7.4f, GROUND_Y, -22.9f),  40.0f, 1.0f));
-	crate02Instances.push_back(placeObject(glm::vec3(  6.6f, GROUND_Y, -34.2f), -20.0f, 1.0f));
-	crate01Instances.push_back(placeObject(glm::vec3(  7.3f, GROUND_Y, -33.2f),  10.0f, 1.0f));
-	crate01Instances.push_back(placeObject(glm::vec3(-23.6f, GROUND_Y, -43.5f),  30.0f, 1.0f));
-	crate02Instances.push_back(placeObject(glm::vec3( 23.6f, GROUND_Y, -15.5f), -15.0f, 1.0f));
-	crate02Instances.push_back(placeObject(glm::vec3(-16.5f, GROUND_Y, -38.0f),  25.0f, 1.0f));
-	crate01Instances.push_back(placeObject(glm::vec3( 16.5f, GROUND_Y, -17.5f),  -5.0f, 1.0f));
-
-	// ---------- PROPS (street edges) ----------
-	prop01Instances.push_back(placeObject(glm::vec3(  3.6f, GROUND_Y, -19.0f),  20.0f, 1.0f));
-	prop01Instances.push_back(placeObject(glm::vec3( -3.6f, GROUND_Y, -42.5f), -30.0f, 1.0f));
-	prop02Instances.push_back(placeObject(glm::vec3( -3.6f, GROUND_Y, -14.0f),   0.0f, 1.0f));
-	prop02Instances.push_back(placeObject(glm::vec3( 16.6f, GROUND_Y, -24.0f),  90.0f, 1.0f));
-	prop03Instances.push_back(placeObject(glm::vec3(-16.6f, GROUND_Y, -32.0f),  45.0f, 1.0f));
-	prop03Instances.push_back(placeObject(glm::vec3(  3.6f, GROUND_Y, -38.0f),   0.0f, 1.0f));
-	prop04Instances.push_back(placeObject(glm::vec3(-10.0f, GROUND_Y, -24.4f), -60.0f, 1.0f));
-	prop04Instances.push_back(placeObject(glm::vec3( 23.6f, GROUND_Y, -24.0f),  15.0f, 1.0f));
-	prop05Instances.push_back(placeObject(glm::vec3(-23.6f, GROUND_Y, -33.0f),   0.0f, 1.0f));
-	prop05Instances.push_back(placeObject(glm::vec3( 10.0f, GROUND_Y, -31.6f),  30.0f, 1.0f));
+	// instantiate objects (place later in another file)
+	instantiateObjects();
 }
 
+void initFBO() {
+	glGenFramebuffers(1, &shadowMapFBO);
 
-void renderObject(gps::Shader& shader, gps::Model3D& object, const glm::mat4& modelMatrix, float texTiling = 1.0f) {
+	// create depth texture for FBO
+	glGenTextures(1, &depthMapTexture);
+	glBindTexture(GL_TEXTURE_2D, depthMapTexture);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT,
+					SHADOW_WIDTH, SHADOW_HEIGHT, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	float borderColor[] = { 1.0f, 1.0f, 1.0f, 1.0f };
+	glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, borderColor);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+
+	// attach the texture to the FBO
+	glBindFramebuffer(GL_FRAMEBUFFER, shadowMapFBO);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthMapTexture,
+	0);
+	glDrawBuffer(GL_NONE);
+	glReadBuffer(GL_NONE);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+glm::mat4 computeLightSpaceTrMatrix() {
+	glm::mat4 lightView = glm::lookAt(lightDir * 150.0f, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+	const GLfloat near_plane = 1.0f, far_plane = 300.0f;
+	glm::mat4 lightProjection = glm::ortho(-75.0f, 75.0f, -75.0f, 75.0f, near_plane, far_plane);
+	glm::mat4 lightSpaceTrMatrix = lightProjection * lightView;
+	return lightSpaceTrMatrix;
+}
+
+void renderObject(gps::Shader& shader, gps::Model3D& object, const glm::mat4& modelMatrix, float texTiling = 1.0f, bool depthPass = false) {
 	shader.useShaderProgram();
 
-	glm::mat3 normalMatrix = glm::mat3(glm::inverseTranspose(view * modelMatrix));
+	glUniformMatrix4fv(glGetUniformLocation(shader.shaderProgram, "model"), 1, GL_FALSE, glm::value_ptr(modelMatrix));
 
-	glUniform1f(texTilingLoc, texTiling);
-	glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(modelMatrix));
-	glUniformMatrix3fv(normalMatrixLoc, 1, GL_FALSE, glm::value_ptr(normalMatrix));
+	if (!depthPass) {
+		glUniform1f(texTilingLoc, texTiling);
+		glm::mat3 normalMatrix = glm::mat3(glm::inverseTranspose(view * modelMatrix));
+		glUniformMatrix3fv(normalMatrixLoc, 1, GL_FALSE, glm::value_ptr(normalMatrix));
+	}
 
 	object.Draw(shader);
 }
 
 void renderScene() {
+	// depth map rendering
+	depthMapShader.useShaderProgram();
+	glUniformMatrix4fv(glGetUniformLocation(depthMapShader.shaderProgram, "lightSpaceTrMatrix"),
+										1, GL_FALSE, glm::value_ptr(computeLightSpaceTrMatrix()));
+	glViewport(0, 0, SHADOW_WIDTH, SHADOW_HEIGHT);
+	glBindFramebuffer(GL_FRAMEBUFFER, shadowMapFBO);
+	glClear(GL_DEPTH_BUFFER_BIT);
+	renderObject(depthMapShader, ground, groundModel, 50.0f, true);
+	for (const glm::mat4& houseMatrix : house01Instances) renderObject(depthMapShader, house01, houseMatrix, 1.0f, true);
+	for (const glm::mat4& houseMatrix : house02Instances) renderObject(depthMapShader, house02, houseMatrix, 1.0f, true);
+	for (const glm::mat4& m : archInstances)    renderObject(depthMapShader, arch,    m, 1.0f, true);
+	for (const glm::mat4& m : tower01Instances) renderObject(depthMapShader, tower01, m, 1.0f, true);
+	for (const glm::mat4& m : tower02Instances) renderObject(depthMapShader, tower02, m, 1.0f, true);
+	for (const glm::mat4& m : tentInstances)    renderObject(depthMapShader, tent,    m, 1.0f, true);
+	for (const glm::mat4& m : vapInstances)     renderObject(depthMapShader, vap,     m, 1.0f, true);
+	for (const glm::mat4& m : crate01Instances) renderObject(depthMapShader, crate01, m, 1.0f, true);
+	for (const glm::mat4& m : crate02Instances) renderObject(depthMapShader, crate02, m, 1.0f, true);
+	for (const glm::mat4& m : prop01Instances)  renderObject(depthMapShader, prop01,  m, 1.0f, true);
+	for (const glm::mat4& m : prop02Instances)  renderObject(depthMapShader, prop02,  m, 1.0f, true);
+	for (const glm::mat4& m : prop03Instances)  renderObject(depthMapShader, prop03,  m, 1.0f, true);
+	for (const glm::mat4& m : prop04Instances)  renderObject(depthMapShader, prop04,  m, 1.0f, true);
+	for (const glm::mat4& m : prop05Instances)  renderObject(depthMapShader, prop05,  m, 1.0f, true);
+	for (const glm::mat4& m : sandcrawlerInstances)  renderObject(depthMapShader, sandcrawler,  m, 1.0f, true);
+	for (const glm::mat4& m : sdInstances)  renderObject(depthMapShader, stardestroyer,  m, 1.0f, true);
+	for (const glm::mat4& m : tfInstances)  renderObject(depthMapShader, tiefighter,  m, 1.0f, true);
+	for (const glm::mat4& m : mfInstances)  renderObject(depthMapShader, falcon,  m, 1.0f, true);
+	for (const glm::mat4& m : r2d2Instance)  renderObject(depthMapShader, r2d2,  m, 1.0f, true);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+	// main framebuffer rendering
+	glViewport(0, 0, retina_width, retina_height);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	myBasicShader.useShaderProgram();
+	view = myCamera.getViewMatrix();
+	glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
+	// lightRotation = glm::rotate(glm::mat4(1.0f), glm::radians(lightAngle), glm::vec3(0.0f, 1.0f, 0.0f));
+	glUniform3fv(lightDirLoc, 1, glm::value_ptr(lightDir));
+	glActiveTexture(GL_TEXTURE3);
+	glBindTexture(GL_TEXTURE_2D, depthMapTexture);
+	glUniform1i(glGetUniformLocation(myBasicShader.shaderProgram, "shadowMap"), 3);
+	glUniformMatrix4fv(glGetUniformLocation(myBasicShader.shaderProgram, "lightSpaceTrMatrix"),
+										1, GL_FALSE, glm::value_ptr(computeLightSpaceTrMatrix()));
+
 
 	renderObject(myBasicShader, ground, groundModel, 50.0f);
-
 	for (const glm::mat4& houseMatrix : house01Instances) renderObject(myBasicShader, house01, houseMatrix, 1.0f);
 	for (const glm::mat4& houseMatrix : house02Instances) renderObject(myBasicShader, house02, houseMatrix, 1.0f);
 	for (const glm::mat4& m : archInstances)    renderObject(myBasicShader, arch,    m, 1.0f);
@@ -465,6 +448,7 @@ int main(int argc, const char * argv[]) {
 	initSkybox();
 	initShaders();
 	initUniforms();
+	initFBO();
     setWindowCallbacks();
 
 	glCheckError();
@@ -482,4 +466,232 @@ int main(int argc, const char * argv[]) {
 	cleanup();
 
     return EXIT_SUCCESS;
+}
+
+void instantiateObjects() {
+	const float GROUND_Y = -1.5f;
+	const float CRATE_W = 0.65f;
+	const float CRATE_H = 0.55f;
+
+	// special objects
+	sandcrawlerInstances.push_back(placeObject(glm::vec3(80.0, GROUND_Y, 0),125.0f,1.0f));
+	sdInstances.push_back(placeObject(glm::vec3(-50.0, 130, 140), -45.0f, 0.1f));
+	sdInstances.push_back(placeObject(glm::vec3(30.0, 90, 170), -65.0f, 0.1f));
+	tfInstances.push_back(placeObject(glm::vec3(0.0, 30, 5),0.0f, 1.0f));
+	tfInstances.push_back(placeObject(glm::vec3(-60.0, GROUND_Y, 0),-90.0f, 1.0f));
+	tfInstances.push_back(placeObject(glm::vec3(-50.0, GROUND_Y, 13),68.0f, 1.0f));
+	tfInstances.push_back(placeObject(glm::vec3(-57.0, GROUND_Y, -10),-39.0f, 1.0f));
+	mfInstances.push_back(placeObject(glm::vec3(-20.0f, 2.0f, -60.0f),73.0f, 0.5f));
+	r2d2Instance.push_back(placeObject(glm::vec3(0.0f,  GROUND_Y, 0.0f),0.0f, 1.0f));
+
+	// arches
+	archInstances.push_back(placeObject(glm::vec3(  0.0f, GROUND_Y,-30.0f),   0.0f, 1.0f));
+	archInstances.push_back(placeObject(glm::vec3(  0.0f, GROUND_Y, 30.0f),   0.0f, 1.0f));
+	archInstances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y,  0.0f), -90.0f, 1.0f));
+	archInstances.push_back(placeObject(glm::vec3( 30.0f, GROUND_Y,  0.0f),  90.0f, 1.0f));
+
+	// towers
+	tower01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y,  -30.0f),  180.0f, 1.0f));
+	tower01Instances.push_back(placeObject(glm::vec3( 30.0f, GROUND_Y,  -30.0f),  180.0f, 1.0f));
+	tower01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y,   30.0f),  0.0f, 1.0f));
+	tower01Instances.push_back(placeObject(glm::vec3( 30.0f, GROUND_Y,   30.0f),  0.0f, 1.0f));
+
+	// wall front
+	house01Instances.push_back(placeObject(glm::vec3(-8.0f, GROUND_Y, -30.0f),  90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-12.0f, GROUND_Y, -30.5f), 90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-16.0f, GROUND_Y, -30.0f), 90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-20.0f, GROUND_Y, -30.5f), 90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-24.0f, GROUND_Y, -30.0f), 90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-28.0f, GROUND_Y, -30.5f), 90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(  8.0f, GROUND_Y, -30.0f), 90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 12.0f, GROUND_Y, -30.5f), 90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 16.0f, GROUND_Y, -30.0f), 90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 20.0f, GROUND_Y, -30.5f), 90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 24.0f, GROUND_Y, -30.0f), 90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 28.0f, GROUND_Y, -30.5f), 90.0f, 1.0f));
+
+	// wall back
+	house01Instances.push_back(placeObject(glm::vec3(-8.0f, GROUND_Y, 30.0f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-12.0f, GROUND_Y,30.5f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-16.0f, GROUND_Y,30.0f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-20.0f, GROUND_Y,30.5f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-24.0f, GROUND_Y,30.0f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-28.0f, GROUND_Y,30.5f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(  8.0f, GROUND_Y,30.0f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 12.0f, GROUND_Y,30.5f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 16.0f, GROUND_Y,30.0f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 20.0f, GROUND_Y,30.5f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 24.0f, GROUND_Y,30.0f), -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 28.0f, GROUND_Y,30.5f), -90.0f, 1.0f));
+
+	// wall left
+	house01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y, 8.0f),  180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.5f, GROUND_Y,12.0f),  180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y,16.0f),  180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.5f, GROUND_Y,20.0f),  180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y,24.0f),  180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.5f, GROUND_Y,28.0f),  180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y, -8.0f), 180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.5f, GROUND_Y,-12.0f), 180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y,-16.0f), 180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.5f, GROUND_Y,-20.0f), 180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y,-24.0f), 180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-30.5f, GROUND_Y,-28.0f), 180.0f, 1.0f));
+
+	// wall right
+	house01Instances.push_back(placeObject(glm::vec3(30.0f, GROUND_Y, 8.0f),  0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.5f, GROUND_Y,12.0f),  0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.0f, GROUND_Y,16.0f),  0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.5f, GROUND_Y,20.0f),  0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.0f, GROUND_Y,24.0f),  0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.5f, GROUND_Y,28.0f),  0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.0f, GROUND_Y, -8.0f), 0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.5f, GROUND_Y,-12.0f), 0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.0f, GROUND_Y,-16.0f), 0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.5f, GROUND_Y,-20.0f), 0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.0f, GROUND_Y,-24.0f), 0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(30.5f, GROUND_Y,-28.0f), 0.0f, 1.0f));
+
+
+	// ---------- CENTER SQUARE: market tents around R2-D2 ----------
+	tentInstances.push_back(placeObject(glm::vec3(-5.5f, GROUND_Y,  5.5f),   45.0f, 1.0f));
+	tentInstances.push_back(placeObject(glm::vec3( 5.5f, GROUND_Y,  5.5f),  -45.0f, 1.0f));
+	tentInstances.push_back(placeObject(glm::vec3(-5.5f, GROUND_Y, -5.5f),  135.0f, 1.0f));
+	tentInstances.push_back(placeObject(glm::vec3( 5.5f, GROUND_Y, -5.5f), -135.0f, 1.0f));
+
+	// ---------- NORTH PATH (z < 0, from arch z=-30 to square), houses face the path ----------
+	house01Instances.push_back(placeObject(glm::vec3(-7.0f, GROUND_Y, -14.0f),   90.0f, 1.0f));
+	house02Instances.push_back(placeObject(glm::vec3(-7.0f, GROUND_Y, -22.0f),   90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 7.0f, GROUND_Y, -14.0f),  -90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 7.0f, GROUND_Y, -22.0f),  -90.0f, 1.0f));
+
+	// ---------- SOUTH PATH (z > 0, from arch z=+30 to square) ----------
+	house01Instances.push_back(placeObject(glm::vec3(-7.0f, GROUND_Y,  14.0f),   90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-7.0f, GROUND_Y,  22.0f),   90.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 7.0f, GROUND_Y,  14.0f),  -90.0f, 1.0f));
+	house02Instances.push_back(placeObject(glm::vec3( 7.0f, GROUND_Y,  22.0f),  -90.0f, 1.0f));
+
+	// ---------- WEST PATH (x < 0, from arch x=-30 to square) ----------
+	house01Instances.push_back(placeObject(glm::vec3(-14.0f, GROUND_Y, -7.0f),    0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-22.0f, GROUND_Y, -7.0f),    0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3(-14.0f, GROUND_Y,  7.0f),  180.0f, 1.0f));
+	house02Instances.push_back(placeObject(glm::vec3(-22.0f, GROUND_Y,  7.0f),  180.0f, 1.0f));
+
+	// ---------- EAST PATH (x > 0, from arch x=+30 to square) ----------
+	house01Instances.push_back(placeObject(glm::vec3( 14.0f, GROUND_Y, -7.0f),    0.0f, 1.0f));
+	house02Instances.push_back(placeObject(glm::vec3( 22.0f, GROUND_Y, -7.0f),    0.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 14.0f, GROUND_Y,  7.0f),  180.0f, 1.0f));
+	house01Instances.push_back(placeObject(glm::vec3( 22.0f, GROUND_Y,  7.0f),  180.0f, 1.0f));
+
+	// ---------- COURTYARD CORNER HOUSES (face the center) ----------
+	house02Instances.push_back(placeObject(glm::vec3( 20.0f, GROUND_Y,  20.0f), -135.0f, 1.0f));
+	house02Instances.push_back(placeObject(glm::vec3(-20.0f, GROUND_Y,  20.0f),  135.0f, 1.0f));
+	house02Instances.push_back(placeObject(glm::vec3(-20.0f, GROUND_Y, -20.0f),   45.0f, 1.0f));
+	house02Instances.push_back(placeObject(glm::vec3( 20.0f, GROUND_Y, -20.0f),  -45.0f, 1.0f));
+
+	// ---------- VAPORATORS ----------
+	// one in each courtyard
+	vapInstances.push_back(placeObject(glm::vec3( 13.0f, GROUND_Y,  13.0f),   0.0f, 1.0f));
+	vapInstances.push_back(placeObject(glm::vec3(-13.0f, GROUND_Y,  13.0f),  30.0f, 1.0f));
+	vapInstances.push_back(placeObject(glm::vec3(-13.0f, GROUND_Y, -13.0f),  60.0f, 1.0f));
+	vapInstances.push_back(placeObject(glm::vec3( 13.0f, GROUND_Y, -13.0f),  90.0f, 1.0f));
+	// one inside each arch
+	vapInstances.push_back(placeObject(glm::vec3(  4.5f, GROUND_Y,  26.5f),   0.0f, 1.0f));
+	vapInstances.push_back(placeObject(glm::vec3( -4.5f, GROUND_Y, -26.5f),   0.0f, 1.0f));
+	vapInstances.push_back(placeObject(glm::vec3( 26.5f, GROUND_Y,  -4.5f),   0.0f, 1.0f));
+	vapInstances.push_back(placeObject(glm::vec3(-26.5f, GROUND_Y,   4.5f),   0.0f, 1.0f));
+
+	// ---------- CRATES (pairs in the courtyards) ----------
+	crate01Instances.push_back(placeObject(glm::vec3( 11.0f, GROUND_Y,  15.5f),  15.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3( 11.8f, GROUND_Y,  16.8f),  40.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-15.5f, GROUND_Y,  11.0f), -20.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-16.8f, GROUND_Y,  11.8f),  10.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-11.0f, GROUND_Y, -15.5f),  30.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-11.8f, GROUND_Y, -16.8f), -15.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3( 15.5f, GROUND_Y, -11.0f),  25.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3( 16.8f, GROUND_Y, -11.8f),  -5.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-5.5f - CRATE_W * 0.5f, GROUND_Y,           5.5f),  10.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-5.5f + CRATE_W * 0.5f, GROUND_Y,           5.5f), -15.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-5.5f,                  GROUND_Y + CRATE_H, 5.5f),  35.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3( 5.5f, GROUND_Y,            5.5f - CRATE_W * 0.5f),   5.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3( 5.5f, GROUND_Y,            5.5f + CRATE_W * 0.5f), -20.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3( 5.5f, GROUND_Y + CRATE_H,  5.5f),                  15.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-5.5f, GROUND_Y,           -5.5f - CRATE_W * 0.5f),  25.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-5.5f, GROUND_Y,           -5.5f + CRATE_W * 0.5f),   0.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-5.5f, GROUND_Y + CRATE_H, -5.5f),                  -30.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3( 5.5f - CRATE_W * 0.5f, GROUND_Y,           -5.5f), -10.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3( 5.5f + CRATE_W * 0.5f, GROUND_Y,           -5.5f),  20.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3( 5.5f,                  GROUND_Y + CRATE_H, -5.5f),  45.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3( -4.2f, GROUND_Y,            25.5f),   0.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3( -4.2f, GROUND_Y + CRATE_H,  25.5f),  20.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(  4.2f, GROUND_Y,           -25.5f),  10.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(  4.2f, GROUND_Y + CRATE_H, -25.5f), -15.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3( 25.5f, GROUND_Y,             4.2f),  -5.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3( 25.5f, GROUND_Y + CRATE_H,   4.2f),  30.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-25.5f, GROUND_Y,            -4.2f),  15.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-25.5f, GROUND_Y + CRATE_H,  -4.2f), -10.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(24.5f - CRATE_W,        GROUND_Y,                24.5f),   0.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(24.5f,                  GROUND_Y,                24.5f),   5.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(24.5f + CRATE_W,        GROUND_Y,                24.5f),  -5.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(24.5f - CRATE_W, GROUND_Y + CRATE_H,      24.5f),  10.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(24.5f + CRATE_W, GROUND_Y + CRATE_H,      24.5f),  -8.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(24.5f,                  GROUND_Y + CRATE_H, 24.5f),  25.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-24.5f, GROUND_Y,                -24.5f - CRATE_W),         0.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-24.5f, GROUND_Y,                -24.5f),                   8.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-24.5f, GROUND_Y,                -24.5f + CRATE_W),        -6.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-24.5f, GROUND_Y + CRATE_H,      -24.5f - CRATE_W), 12.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-24.5f, GROUND_Y + CRATE_H,      -24.5f + CRATE_W), -4.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-24.5f, GROUND_Y + CRATE_H, -24.5f),                 -20.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(  4.0f, GROUND_Y,            10.5f),  10.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(  4.0f, GROUND_Y + CRATE_H,  10.5f), -12.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3( -4.0f, GROUND_Y,           -10.5f),  -5.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3( -4.0f, GROUND_Y + CRATE_H, -10.5f),  20.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3( 10.5f, GROUND_Y,            -4.0f),  15.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3( 10.5f, GROUND_Y + CRATE_H,  -4.0f), -10.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-10.5f, GROUND_Y,             4.0f),   0.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-10.5f, GROUND_Y + CRATE_H,   4.0f),  25.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(15.5f,           GROUND_Y,           11.0f),             0.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(15.5f + CRATE_W, GROUND_Y,           11.0f),             8.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(15.5f,           GROUND_Y,           11.0f + CRATE_W),  -6.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(15.5f,           GROUND_Y + CRATE_H, 11.0f),            30.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-11.0f,           GROUND_Y,           15.5f),            5.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-11.0f - CRATE_W, GROUND_Y,           15.5f),          -10.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-11.0f,           GROUND_Y,           15.5f + CRATE_W), 12.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-11.0f,           GROUND_Y + CRATE_H, 15.5f),          -25.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-15.5f,           GROUND_Y,           -11.0f),            -8.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-15.5f - CRATE_W, GROUND_Y,           -11.0f),             4.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-15.5f,           GROUND_Y,           -11.0f - CRATE_W),  15.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-15.5f,           GROUND_Y + CRATE_H, -11.0f),           -35.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(11.0f,           GROUND_Y,           -15.5f),             -4.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(11.0f + CRATE_W, GROUND_Y,           -15.5f),             10.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(11.0f,           GROUND_Y,           -15.5f - CRATE_W),   -9.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(11.0f,           GROUND_Y + CRATE_H, -15.5f),             20.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(25.5f, GROUND_Y,           13.0f - CRATE_W),   0.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(25.5f, GROUND_Y,           13.0f),             4.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(25.5f, GROUND_Y,           13.0f + CRATE_W),  -3.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(25.5f, GROUND_Y + CRATE_H, 13.0f - CRATE_W * 0.5f), 18.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-13.0f - CRATE_W, GROUND_Y,           25.5f),  -2.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-13.0f,           GROUND_Y,           25.5f),   6.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-13.0f + CRATE_W, GROUND_Y,           25.5f),   0.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-13.0f + CRATE_W * 0.5f, GROUND_Y + CRATE_H, 25.5f), -22.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-25.5f, GROUND_Y,           -13.0f - CRATE_W),   3.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(-25.5f, GROUND_Y,           -13.0f),            -5.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-25.5f, GROUND_Y,           -13.0f + CRATE_W),   7.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(-25.5f, GROUND_Y + CRATE_H, -13.0f + CRATE_W * 0.5f), 28.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(13.0f - CRATE_W, GROUND_Y,           -25.5f),   5.0f, 1.0f));
+	crate02Instances.push_back(placeObject(glm::vec3(13.0f,           GROUND_Y,           -25.5f),  -4.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(13.0f + CRATE_W, GROUND_Y,           -25.5f),   2.0f, 1.0f));
+	crate01Instances.push_back(placeObject(glm::vec3(13.0f - CRATE_W * 0.5f, GROUND_Y + CRATE_H, -25.5f), -15.0f, 1.0f));
+
+	// ---------- PROPS (path edges + courtyard corners) ----------
+	prop01Instances.push_back(placeObject(glm::vec3(  3.8f, GROUND_Y,  18.0f),  20.0f, 1.0f));
+	prop02Instances.push_back(placeObject(glm::vec3( 18.0f, GROUND_Y,   3.8f),  90.0f, 1.0f));
+	prop03Instances.push_back(placeObject(glm::vec3( -3.8f, GROUND_Y,  18.0f),  45.0f, 1.0f));
+	prop04Instances.push_back(placeObject(glm::vec3(-18.0f, GROUND_Y,   3.8f), -60.0f, 1.0f));
+	prop05Instances.push_back(placeObject(glm::vec3( -3.8f, GROUND_Y, -18.0f),   0.0f, 1.0f));
+	prop01Instances.push_back(placeObject(glm::vec3(-18.0f, GROUND_Y,  -3.8f), -30.0f, 1.0f));
+	prop02Instances.push_back(placeObject(glm::vec3(  3.8f, GROUND_Y, -18.0f),   0.0f, 1.0f));
+	prop04Instances.push_back(placeObject(glm::vec3( 18.0f, GROUND_Y,  -3.8f),  15.0f, 1.0f));
+	prop03Instances.push_back(placeObject(glm::vec3( 25.0f, GROUND_Y, -25.0f),   0.0f, 1.0f));
+	prop05Instances.push_back(placeObject(glm::vec3(-25.0f, GROUND_Y,  25.0f),  30.0f, 1.0f));
 }

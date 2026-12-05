@@ -13,6 +13,8 @@ uniform mat4 view;
 uniform mat4 projection;
 
 uniform float texTiling;
+out vec4 fragPosLightSpace;
+uniform mat4 lightSpaceTrMatrix;
 
 void main() 
 {
@@ -20,4 +22,5 @@ void main()
 	fPosition = vPosition;
 	fNormal = vNormal;
 	fTexCoords = vTexCoords * texTiling;
+	fragPosLightSpace = lightSpaceTrMatrix * model * vec4(vPosition, 1.0f);
 }
