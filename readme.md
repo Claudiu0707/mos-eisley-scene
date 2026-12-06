@@ -1,4 +1,4 @@
-# Tatooine — Mos Eisley (OpenGL Scene)
+# Tatooine - Mos Eisley (OpenGL Scene)
 
 An interactive 3D OpenGL scene recreating a Star Wars Tatooine / Mos Eisley settlement in C++ with GLFW, GLEW, and GLM. The scene features a desert skybox, directional sunlight, point lights, optional flat shading and wireframe/point render modes, radial ground collision detection, and animated entities including R2-D2, a 3-ship TIE Fighter squadron, a walking AT-ST, and a user-controllable Millennium Falcon.
 
