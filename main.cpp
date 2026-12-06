@@ -32,7 +32,7 @@ glm::mat3 normalMatrix;
 
 // light parameters
 glm::vec3 lightDir, lightColor;
-const int NR_POINT_LIGHTS = 4;
+constexpr int NR_POINT_LIGHTS = 4;
 glm::vec3 pointLights[NR_POINT_LIGHTS] = {
 	glm::vec3( 22.5f, 0.7f,   4.5f),
 	glm::vec3(-13.5f, 0.7f,   4.5f),
@@ -95,7 +95,12 @@ glm::mat4 groundModel;
 std::vector<glm::mat4>  archInstances, crate01Instances, crate02Instances, house01Instances, house02Instances, prop01Instances,
 						prop02Instances, prop03Instances, prop04Instances, prop05Instances, tentInstances, tower01Instances,
 						tower02Instances, vapInstances, sandcrawlerInstances, sdInstances, tfInstances, mfInstances, r2d2Instance, atstInstances;
+
+std::vector<glm::vec3> colliders;
+constexpr float CAMERA_RADIUS = 0.5f;
+
 void instantiateObjects();
+bool cameraCollides();
 // =====================================================================================================================
 // ============================================ ANIMATION ==============================================================
 // Instruction macros
@@ -350,18 +355,22 @@ void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
 void processMovement() {
 	if (pressedKeys[GLFW_KEY_W]) {
 		myCamera.move(gps::MOVE_FORWARD, cameraSpeed, canFly);
+		if (!canFly && cameraCollides()) myCamera.move(gps::MOVE_BACKWARD, cameraSpeed, canFly);
 		moved = true;
 	}
 	if (pressedKeys[GLFW_KEY_S]) {
 		myCamera.move(gps::MOVE_BACKWARD, cameraSpeed, canFly);
+		if (!canFly && cameraCollides()) myCamera.move(gps::MOVE_FORWARD, cameraSpeed, canFly);
 		moved = true;
 	}
 	if (pressedKeys[GLFW_KEY_A]) {
 		myCamera.move(gps::MOVE_LEFT, cameraSpeed, canFly);
+		if (!canFly && cameraCollides()) myCamera.move(gps::MOVE_RIGHT, cameraSpeed, canFly);
 		moved = true;
 	}
 	if (pressedKeys[GLFW_KEY_D]) {
 		myCamera.move(gps::MOVE_RIGHT, cameraSpeed, canFly);
+		if (!canFly && cameraCollides()) myCamera.move(gps::MOVE_LEFT, cameraSpeed, canFly);
 		moved = true;
 	}
 
@@ -561,10 +570,6 @@ glm::mat4 computeLightSpaceTrMatrix() {
 	return lightSpaceTrMatrix;
 }
 
-// =====================================================================================================================
-// ============================================ ANIMATION ==============================================================
-
-
 void renderObject(gps::Shader& shader, gps::Model3D& object, const glm::mat4& modelMatrix, float texTiling = 1.0f, bool depthPass = false) {
 	shader.useShaderProgram();
 
@@ -609,6 +614,22 @@ void renderObjects(gps::Shader& shader, bool depthPass) {
 	renderObject(shader, atstFeetL, atstL,    1.0f, depthPass);
 	renderObject(shader, atstLegsR, atstR,    1.0f, depthPass);
 	renderObject(shader, atstFeetR, atstR,    1.0f, depthPass);
+}
+
+void addColliders(const std::vector<glm::mat4>& instances, float radius) {
+	for (const glm::mat4& m : instances) {
+		colliders.push_back(glm::vec3(m[3].x, m[3].z, radius));
+	}
+}
+
+bool cameraCollides() {
+	glm::vec3 pos = glm::vec3(glm::inverse(myCamera.getViewMatrix())[3]);
+	for (const glm::vec3& c : colliders) {
+		if (glm::distance(glm::vec2(pos.x, pos.z), glm::vec2(c.x, c.y)) < c.z + CAMERA_RADIUS) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void renderScene() {
@@ -930,4 +951,17 @@ void instantiateObjects() {
 	prop04Instances.push_back(placeObject(glm::vec3( 18.0f, GROUND_Y,  -3.8f),  15.0f, glm::vec3(1.0f)));
 	prop03Instances.push_back(placeObject(glm::vec3( 25.0f, GROUND_Y, -25.0f),   0.0f, glm::vec3(1.0f)));
 	prop05Instances.push_back(placeObject(glm::vec3(-25.0f, GROUND_Y,  25.0f),  30.0f, glm::vec3(1.0f)));
+
+	addColliders(house01Instances, 2.0f);
+	addColliders(house02Instances, 2.5f);
+	addColliders(tower01Instances, 2.5f);
+	addColliders(tower02Instances, 2.5f);
+	addColliders(vapInstances,     0.5f);
+	addColliders(crate01Instances, 0.6f);
+	addColliders(crate02Instances, 0.6f);
+	addColliders(prop01Instances,  0.7f);
+	addColliders(prop02Instances,  0.7f);
+	addColliders(prop03Instances,  0.7f);
+	addColliders(prop04Instances,  0.7f);
+	addColliders(prop05Instances,  0.7f);
 }
