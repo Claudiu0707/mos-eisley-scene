@@ -61,7 +61,7 @@ gps::Camera myCamera(
 GLfloat cameraSpeed = 0.1f;
 float pitch = 0, yaw = 0;
 double lastX = 512.0, lastY = 384.0;
-bool firstMouse = true, moved;
+bool firstMouse = true, moved = false, fly = false;
 
 GLboolean pressedKeys[1024];
 
@@ -69,8 +69,8 @@ GLboolean pressedKeys[1024];
 GLuint shadowMapFBO;
 GLuint depthMapTexture;
 gps::Shader depthMapShader;
-const unsigned int SHADOW_WIDTH = 8192;
-const unsigned int SHADOW_HEIGHT = 8192;
+const unsigned int SHADOW_WIDTH = 16384;
+const unsigned int SHADOW_HEIGHT = 16384;
 
 // shaders
 gps::Shader myBasicShader;
@@ -99,6 +99,9 @@ std::vector<glm::mat4>  archInstances, crate01Instances, crate02Instances, house
 						prop02Instances, prop03Instances, prop04Instances, prop05Instances, tentInstances, tower01Instances,
 						tower02Instances, vapInstances, sandcrawlerInstances, sdInstances, tfInstances, mfInstances, r2d2Instance, atstInstances;
 void instantiateObjects();
+
+int flatShading = 0;
+GLint flatShadingLoc;
 
 // Animation
 #define ANIM_MOVE   0   // values = how much to move on x, y, z (in the object's local space)
@@ -154,7 +157,19 @@ GLenum glCheckError_(const char *file, int line)
 
 void windowResizeCallback(GLFWwindow* window, int width, int height) {
 	fprintf(stdout, "Window resized! New width: %d , and height: %d\n", width, height);
-	//TODO
+
+	// use the framebuffer size (in pixels), which can differ from the window size on high-DPI screens
+	glfwGetFramebufferSize(window, &retina_width, &retina_height);
+	if (retina_width == 0 || retina_height == 0) return;   // window minimized
+
+	glViewport(0, 0, retina_width, retina_height);
+
+	// rebuild the projection with the new aspect ratio and send it to the shader
+	projection = glm::perspective(glm::radians(45.0f),
+								  (float)retina_width / (float)retina_height,
+								  0.1f, 400.0f);
+	myBasicShader.useShaderProgram();
+	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 }
 
 void keyboardCallback(GLFWwindow* window, int key, int scancode, int action, int mode) {
@@ -179,6 +194,9 @@ void keyboardCallback(GLFWwindow* window, int key, int scancode, int action, int
 		if (key == GLFW_KEY_1) renderMode = GL_FILL;
 		if (key == GLFW_KEY_2) renderMode = GL_LINE;
 		if (key == GLFW_KEY_3) renderMode = GL_POINT;
+		if (key == GLFW_KEY_F) fly = !fly;
+		if (key == GLFW_KEY_4) flatShading = 0;
+		if (key == GLFW_KEY_5) flatShading = 1;
 	}
 }
 
@@ -204,22 +222,22 @@ void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
 
 void processMovement() {
 	if (pressedKeys[GLFW_KEY_W]) {
-		myCamera.move(gps::MOVE_FORWARD, cameraSpeed);
+		myCamera.move(gps::MOVE_FORWARD, cameraSpeed, fly);
 		moved = true;
 	}
 
 	if (pressedKeys[GLFW_KEY_S]) {
-		myCamera.move(gps::MOVE_BACKWARD, cameraSpeed);
+		myCamera.move(gps::MOVE_BACKWARD, cameraSpeed, fly);
 		moved = true;
 	}
 
 	if (pressedKeys[GLFW_KEY_A]) {
-		myCamera.move(gps::MOVE_LEFT, cameraSpeed);
+		myCamera.move(gps::MOVE_LEFT, cameraSpeed, fly);
 		moved = true;
 	}
 
 	if (pressedKeys[GLFW_KEY_D]) {
-		myCamera.move(gps::MOVE_RIGHT, cameraSpeed);
+		myCamera.move(gps::MOVE_RIGHT, cameraSpeed, fly);
 		moved = true;
 	}
 
@@ -362,7 +380,7 @@ void initUniforms() {
 	// create projection matrix
 	projection = glm::perspective(glm::radians(45.0f),
                                (float)retina_width / (float) retina_height,
-                               0.1f, 500.0f);
+                               0.1f, 400.0f);
 	projectionLoc = glGetUniformLocation(myBasicShader.shaderProgram, "projection");
 	// send projection matrix to shader
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));	
@@ -389,6 +407,8 @@ void initUniforms() {
 	// set ground position
 	groundModel = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -1.5f, 0.0f));
 	groundModel = glm::scale(groundModel, glm::vec3(10.0f, 1.0f, 10.0f));
+
+	flatShadingLoc = glGetUniformLocation(myBasicShader.shaderProgram, "flatShading");
 
 	// instantiate objects (place later in another file)
 	instantiateObjects();
@@ -421,7 +441,7 @@ void initFBO() {
 glm::mat4 computeLightSpaceTrMatrix() {
 	glm::mat4 lightView = glm::lookAt(lightDir * 100.0f, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
 	const GLfloat near_plane = 5.0f, far_plane = 200.0f;
-	glm::mat4 lightProjection = glm::ortho(-65.0f, 45.0f, -45.0f, 55.0f, near_plane, far_plane);
+	glm::mat4 lightProjection = glm::ortho(-65.0f, 85.0f, -45.0f, 55.0f, near_plane, far_plane);
 	glm::mat4 lightSpaceTrMatrix = lightProjection * lightView;
 	return lightSpaceTrMatrix;
 }
@@ -623,6 +643,7 @@ void renderScene() {
 	myBasicShader.useShaderProgram();
 	view = myCamera.getViewMatrix();
 	glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
+	glUniform1i(flatShadingLoc, flatShading);
 	// lightRotation = glm::rotate(glm::mat4(1.0f), glm::radians(lightAngle), glm::vec3(0.0f, 1.0f, 0.0f));
 	glUniform3fv(lightDirLoc, 1, glm::value_ptr(lightDir));
 	glActiveTexture(GL_TEXTURE3);
@@ -714,12 +735,12 @@ void instantiateObjects() {
 	const float CRATE_H = 0.55f;
 
 	// special objects
-	sandcrawlerInstances.push_back(placeObject(glm::vec3(80.0, GROUND_Y, 0),125.0f,1.0f));
+	sandcrawlerInstances.push_back(placeObject(glm::vec3(65.0, GROUND_Y, 0),125.0f,1.0f));
 	// atst
-	atstInstances.push_back(placeObject(glm::vec3(0.0f, GROUND_Y, 60.0f), 90.0f, 1.0f));
+	atstInstances.push_back(placeObject(glm::vec3(-8.0f, GROUND_Y, 50.0f), 90.0f, 1.0f));
 	// star destroyers
-	sdInstances.push_back(placeObject(glm::vec3(-20.0f, 72.0f, 68.0f), -45.0f, 0.04f));
-	sdInstances.push_back(placeObject(glm::vec3( 12.0f, 56.0f, 80.0f), -65.0f, 0.04f));
+	sdInstances.push_back(placeObject(glm::vec3(-20.0f, 72.0f, 58.0f), -45.0f, 0.04f));
+	sdInstances.push_back(placeObject(glm::vec3( 12.0f, 56.0f, 70.0f), -65.0f, 0.04f));
 	// flying tf
 	tfInstances.push_back(placeObject(glm::vec3(-15.0, 32, 7),0.0f, 1.0f));
 	tfInstances.push_back(placeObject(glm::vec3(0.0, 37, 5),0.0f, 1.0f));

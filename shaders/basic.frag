@@ -21,6 +21,7 @@ uniform vec3 lightColor;
 uniform sampler2D diffuseTexture;
 uniform sampler2D specularTexture;
 uniform sampler2D shadowMap;
+uniform int flatShading;
 
 //components
 vec3 ambient;
@@ -36,7 +37,7 @@ float quadratic = 0.20f;
 
 float computeFog() {
     vec4 fragmentPosEyeSpace = view * model * vec4(fPosition, 1.0f);
-    float fogDensity = 0.005f;
+    float fogDensity = 0.0085f;
     float fragmentDistance = length(fragmentPosEyeSpace);
     float fogFactor = exp(-pow(fragmentDistance * fogDensity, 2));
     return clamp(fogFactor, 0.0f, 1.0f);
@@ -60,7 +61,12 @@ float computeShadow() {
 
 void computePointLight(vec3 lightPos) {
     vec4 fragPosEye = view * model * vec4(fPosition, 1.0f);
-    vec3 normalEye = normalize(normalMatrix * fNormal);
+    vec3 normalEye;
+    if (flatShading == 1) {
+        normalEye = normalize(cross(dFdx(fragPosEye.xyz), dFdy(fragPosEye.xyz)));
+    } else {
+        normalEye = normalize(normalMatrix * fNormal);
+    }
     vec3 viewDir = normalize(- fragPosEye.xyz);
 
     vec3 lightPosEye = vec3(view * vec4(lightPos, 1.0f));
@@ -82,14 +88,18 @@ void computePointLight(vec3 lightPos) {
 void computeDirLight()
 {
     //compute eye space coordinates
-    vec4 fPosEye = view * model * vec4(fPosition, 1.0f);
-    vec3 normalEye = normalize(normalMatrix * fNormal);
-
+    vec4 fragPosEye = view * model * vec4(fPosition, 1.0f);
+    vec3 normalEye;
+    if (flatShading == 1) {
+        normalEye = normalize(cross(dFdx(fragPosEye.xyz), dFdy(fragPosEye.xyz)));
+    } else {
+        normalEye = normalize(normalMatrix * fNormal);
+    }
     //normalize light direction
     vec3 lightDirN = vec3(normalize(view * vec4(lightDir, 0.0f)));
 
     //compute view direction (in eye coordinates, the viewer is situated at the origin
-    vec3 viewDir = normalize(- fPosEye.xyz);
+    vec3 viewDir = normalize(- fragPosEye.xyz);
 
     //compute ambient light
     ambient = ambientStrength * lightColor;

@@ -16,7 +16,7 @@ namespace gps {
         //return the view matrix, using the glm::lookAt() function
         glm::mat4 getViewMatrix();
         //update the camera internal parameters following a camera move event
-        void move(MOVE_DIRECTION direction, float speed);
+        void move(MOVE_DIRECTION direction, float speed, bool fly = false);
         //update the camera internal parameters following a camera rotate event
         //yaw - camera rotation around the y axis
         //pitch - camera rotation around the x axis

@@ -17,7 +17,7 @@ namespace gps {
     }
 
     //update the camera internal parameters following a camera move event
-    void Camera::move(MOVE_DIRECTION direction, float speed) {
+    void Camera::move(MOVE_DIRECTION direction, float speed, bool fly) {
         glm::vec3 delta(0.0f);
         switch (direction) {
             case MOVE_FORWARD:
@@ -35,7 +35,7 @@ namespace gps {
         }
 
         // lock y-axis movement
-        delta.y = 0;
+        if (!fly) delta.y = 0;
         cameraPosition += delta;
         cameraTarget += delta;
     }
