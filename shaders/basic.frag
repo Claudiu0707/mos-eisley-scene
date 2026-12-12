@@ -13,11 +13,12 @@ uniform mat4 view;
 uniform mat3 normalMatrix;
 
 //lighting
-const int NR_POINT_LIGHTS = 4;
+const int NR_POINT_LIGHTS = 16;
 uniform vec3 pointLightPos[NR_POINT_LIGHTS];
 uniform vec3 pointLightColor;
 uniform vec3 lightDir;
 uniform vec3 lightColor;
+uniform float dayFactor;
 // textures
 uniform sampler2D diffuseTexture;
 uniform sampler2D specularTexture;
@@ -122,6 +123,6 @@ void main()
     vec3 color = min((ambient + diffuse) * texture(diffuseTexture, fTexCoords).rgb + specular * texture(specularTexture, fTexCoords).rgb, 1.0f);
 
     float fogFactor = computeFog();
-    fColor = mix(fogColor, vec4(color, 1.0f), fogFactor);
-    // fColor = vec4(color, 1.0f);
+    vec4 fog = vec4(fogColor.rgb * dayFactor, 1.0f);
+    fColor = mix(fog, vec4(color, 1.0f), fogFactor);
 }

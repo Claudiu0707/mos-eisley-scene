@@ -32,15 +32,27 @@ glm::mat3 normalMatrix;
 
 // light parameters
 glm::vec3 lightDir, lightColor;
-constexpr int NR_POINT_LIGHTS = 4;
+constexpr int NR_POINT_LIGHTS = 16;
 glm::vec3 pointLights[NR_POINT_LIGHTS] = {
 	glm::vec3( 22.5f, 0.7f,   4.5f),
 	glm::vec3(-13.5f, 0.7f,   4.5f),
 	glm::vec3(  4.5f, 0.7f,  13.5f),
 	glm::vec3( -4.5f, 0.7f,  14.5f),
+	glm::vec3( 30.0f, 30.0f,  30.0f),
+	glm::vec3(-30.0f, 30.0f,  30.0f),
+	glm::vec3( 30.0f, 30.0f, -30.0f),
+	glm::vec3(-30.0f, 30.0f, -30.0f),
+	glm::vec3( -5.0f, 0.7f, -22.0f),
+	glm::vec3(  5.0f, 0.7f, -14.0f),
+	glm::vec3( -5.0f, 0.7f,  22.0f),
+	glm::vec3(  5.0f, 0.7f,  22.0f),
+	glm::vec3(-14.0f, 0.7f,  -5.0f),
+	glm::vec3(-22.0f, 0.7f,   5.0f),
+	glm::vec3( 14.0f, 0.7f,   5.0f),
+	glm::vec3( 22.0f, 0.7f,  -5.0f),
 };
 glm::vec3 pointLightColor(3.0f, 1.8f, 0.6f);
-
+float sunAngle = 90.0f;
 // shader uniform locations
 GLint  viewLoc;
 GLint  projectionLoc;
@@ -59,15 +71,15 @@ gps::Camera myCamera(
     glm::vec3(0.0f, 0.0f,  0.0f),
 				glm::vec3(0.0f, 0.0f, 10.0f),	// look towards the AT-ST
        glm::vec3(0.0f, 1.0f,  0.0f));
-
+glm::mat4 presentationCameraMatrix;
 constexpr GLfloat CAMERA_NORMAL_SPEED = 0.1f, CAMERA_SPRINT_SPEED = 0.3f;
 GLfloat cameraSpeed = CAMERA_NORMAL_SPEED;
 float pitch = 0.0f, yaw = 0.0f;
 double lastX = 512.0f, lastY = 384.0f;	// initial mouse coordinates (center of the default window)
 bool firstMouse = true,					// prevent mouse jumps at the start (when a and y delta are large)
 	     moved  = false,			    // prevent updating the view matrix in the shader unless a movement occurred
-         canFly = false;				// disable y-axis locking (enabled by default)
-
+         canFly = false,				// disable y-axis locking (enabled by default)
+		 presenting = false;
 GLboolean pressedKeys[1024];
 
 // shadow map resolution (I have a large orthographic projection and to ensure shadows have a good quality => higher resolution)
@@ -121,7 +133,7 @@ struct Animation {
 	float timer = 0.0f;      // how much time elapsed in the current animation step
 };
 
-Animation r2d2Anim, formationAnim, atstAnim; // For the 3 tie fighter formation animation, we animate the leader (center tie fighter) and
+Animation r2d2Anim, formationAnim, atstAnim, presentationCameraAnim; // For the 3 tie fighter formation animation, we animate the leader (center tie fighter) and
 
 glm::mat4 formationMatrix;    // the leader matrix
 glm::mat4 tieOffset[3];       // TIE offsets relative to the leader
@@ -229,6 +241,55 @@ void animateFormation() {
 	}
 }
 
+void animateCamera() {
+	switch (presentationCameraAnim.step) {
+		case 0:  animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(-10.0f,0.0f,0.0f),2.0f); break;
+		case 1:  animate(presentationCameraAnim, ANIM_WAIT,   glm::vec3(0.0f),            4.0f); break;
+		case 2:  animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(10.0f, 0.0f,0.0f),2.0f); break;
+
+		case 3:  animate(presentationCameraAnim, ANIM_MOVE,   glm::vec3(  0.0f,   0.0f,   -40.0f), 5.0f); break;
+		case 4:  animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f, -7.0f,   0.0f), 1.0f); break;
+		case 5:  animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  7.0f,   0.0f,   0.0f), 1.0f); break;
+		case 6:  animate(presentationCameraAnim, ANIM_WAIT,   glm::vec3(0.0f),                   4.0f); break;
+		case 7: animate(presentationCameraAnim,  ANIM_ROTATE, glm::vec3( -7.0f,   0.0f,   0.0f), 1.0f); break;
+		case 8:  animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f,   7.0f,   0.0f), 1.0f); break;
+
+		case 9:  animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f, 180.0f,   0.0f), 2.0f); break;
+		case 10: animate(presentationCameraAnim, ANIM_MOVE,   glm::vec3(  0.0f,   0.0f, -34.0f), 5.0f); break;
+
+		case 11: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f, -90.0f,   0.0f), 1.5f); break;
+		case 12: animate(presentationCameraAnim, ANIM_MOVE,   glm::vec3(  0.0f,   0.0f, -29.0f), 5.0f); break;
+		case 13: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  15.0f,   0.0f,   0.0f), 1.0f); break;
+		case 14: animate(presentationCameraAnim, ANIM_WAIT,   glm::vec3(0.0f),                   3.0f); break;
+		case 15: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3( -15.0f,   0.0f,   0.0f), 1.0f); break;
+		case 16: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f, 180.0f,   0.0f), 2.0f); break;
+		case 17: animate(presentationCameraAnim, ANIM_MOVE,   glm::vec3(  0.0f,   0.0f, -29.0f), 5.0f); break;
+
+		case 18: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f, -90.0f,   0.0f), 1.5f); break;
+		case 19: animate(presentationCameraAnim, ANIM_MOVE,   glm::vec3(  0.0f,   0.0f, -34.0f), 5.0f); break;
+		case 20: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f,  40.0f,   0.0f), 1.5f); break;
+		case 21: animate(presentationCameraAnim, ANIM_WAIT,   glm::vec3(0.0f),                   3.0f); break;
+		case 22: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f, 140.0f,   0.0f), 1.5f); break;
+		case 23: animate(presentationCameraAnim, ANIM_MOVE,   glm::vec3(  0.0f,   0.0f, -35.0f), 5.0f); break;
+
+		case 24: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f, -90.0f,   0.0f), 1.5f); break;
+		case 25: animate(presentationCameraAnim, ANIM_MOVE,   glm::vec3(  0.0f,   0.0f, -34.0f), 5.0f); break;
+		case 26: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f,   -4.0f,   0.0f), 0.5f); break;
+		case 27: animate(presentationCameraAnim, ANIM_WAIT,   glm::vec3(0.0f),                   3.0f); break;
+		case 28: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f,   12.0f,   0.0f), 1.0f); break;
+		case 29: animate(presentationCameraAnim, ANIM_WAIT,   glm::vec3(0.0f),                   3.0f); break;
+		case 30: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(0.0f,   -8.0f,   0.0f), 0.5f); break;
+		case 31: animate(presentationCameraAnim, ANIM_WAIT,   glm::vec3(0.0f),                   2.0f); break;
+		case 32: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f, 180.0f,   0.0f), 2.0f); break;
+		case 33: animate(presentationCameraAnim, ANIM_MOVE,   glm::vec3(  0.0f,   0.0f, -34.0f), 5.0f); break;
+
+		case 34: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3(  0.0f, -94.0f,   0.0f), 1.5f); break;
+		case 35: animate(presentationCameraAnim, ANIM_ROTATE, glm::vec3( 44.0f,   0.0f,   0.0f), 2.0f); break;
+		case 36: animate(presentationCameraAnim, ANIM_WAIT,   glm::vec3(0.0f),                   3.0f); break;
+		default: presenting = false; break;
+	}
+}
+
 void animateATST() {
 	const int       STEPS = 6;
 	const float    STRIDE = 2.2f;
@@ -260,6 +321,7 @@ void updateAnimations() {
 		tfInstances[i] = formationMatrix * tieOffset[i];   // each TIE follows the leader
 	}
 	animateATST();
+	if (presenting) animateCamera();
 }
 
 // =====================================================================================================================
@@ -328,6 +390,14 @@ void keyboardCallback(GLFWwindow* window, int key, int scancode, int action, int
 	if (key == GLFW_KEY_4 && action == GLFW_PRESS) flatShading = 0;
 	if (key == GLFW_KEY_5 && action == GLFW_PRESS) flatShading = 1;
 	if (key == GLFW_KEY_F && action == GLFW_PRESS) canFly = !canFly;
+	if (key == GLFW_KEY_C && action == GLFW_PRESS) {
+		presenting = !presenting;
+		if (presenting) {
+			presentationCameraMatrix = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.0f, -7.0f));
+			presentationCameraMatrix = glm::rotate(presentationCameraMatrix, glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+			setupAnimation(presentationCameraAnim, presentationCameraMatrix);
+		}
+	}
 }
 
 void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
@@ -352,7 +422,32 @@ void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
 	moved = true;
 }
 
+void updateSun() {
+	if (pressedKeys[GLFW_KEY_N]) sunAngle -= 30.0f * deltaTime;
+	if (pressedKeys[GLFW_KEY_M]) sunAngle += 30.0f * deltaTime;
+	if (sunAngle >= 360.0f || sunAngle <= -360.0f) sunAngle = 0.0f;
+
+	float a = glm::radians(sunAngle);
+	lightDir = glm::vec3(cos(a), sin(a), 0.0f);
+
+	float dayFactor = glm::max(sinf(a), 0.01f);
+	lightColor = glm::vec3(1.0f, 0.91f, 0.722f) * dayFactor;
+
+	mainShader.useShaderProgram();
+	glUniform3fv(lightColorLoc, 1, glm::value_ptr(lightColor));
+	glUniform1f(glGetUniformLocation(mainShader.shaderProgram, "dayFactor"), dayFactor);
+
+	skyboxShader.useShaderProgram();
+	glUniform1f(glGetUniformLocation(skyboxShader.shaderProgram, "dayFactor"), dayFactor);
+}
+
 void processMovement() {
+	if (presenting) {
+		pitch = 0.0f;
+		yaw = 0.0f;
+		return;
+	}
+
 	if (pressedKeys[GLFW_KEY_W]) {
 		myCamera.move(gps::MOVE_FORWARD, cameraSpeed, canFly);
 		if (!canFly && cameraCollides()) myCamera.move(gps::MOVE_BACKWARD, cameraSpeed, canFly);
@@ -562,9 +657,8 @@ void initFBO() {
 }
 
 glm::mat4 computeLightSpaceTrMatrix() {
-	// these values ensure each object is within the orthogonal view and has a shadow
 	glm::vec3 camPos = glm::vec3(glm::inverse(view)[3]);
-	glm::mat4 lightView = glm::lookAt(camPos + lightDir * 100.0f, camPos + glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+	glm::mat4 lightView = glm::lookAt(camPos + lightDir * 100.0f, camPos, glm::vec3(0.0f, 1.0f, 0.0f));
 	const GLfloat near_plane = 5.0f, far_plane = 200.0f;
 	glm::mat4 lightProjection = glm::ortho(-40.0f, 40.0f, -45.0f, 55.0f, near_plane, far_plane);
 	glm::mat4 lightSpaceTrMatrix = lightProjection * lightView;
@@ -634,6 +728,8 @@ bool cameraCollides() {
 }
 
 void renderScene() {
+	if (presenting) view = glm::inverse(presentationCameraMatrix);
+	else            view = myCamera.getViewMatrix();
 	// depth map rendering
 	depthMapShader.useShaderProgram();
 	glUniformMatrix4fv(glGetUniformLocation(depthMapShader.shaderProgram, "lightSpaceTrMatrix"),
@@ -649,7 +745,7 @@ void renderScene() {
 	glViewport(0, 0, retina_width, retina_height);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	mainShader.useShaderProgram();
-	view = myCamera.getViewMatrix();
+
 	glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
 	glUniform1i(flatShadingLoc, flatShading);
 	glUniform3fv(lightDirLoc, 1, glm::value_ptr(lightDir));
@@ -698,8 +794,8 @@ int main(int argc, const char * argv[]) {
 		lastFrameTime = currentFrameTime;
 		updateAnimations();
 
-
         processMovement();
+		updateSun();
 	    renderScene();
 
 		glfwPollEvents();
@@ -714,7 +810,7 @@ int main(int argc, const char * argv[]) {
 }
 
 void instantiateObjects() {
-	const float GROUND_Y = -1.6f;
+	const float GROUND_Y = -1.55f;
 	const float CRATE_W = 0.65f;
 	const float CRATE_H = 0.55f;
 
@@ -724,8 +820,8 @@ void instantiateObjects() {
 	// special objects
 	sandcrawlerInstances.push_back(placeObject(glm::vec3(65.0, GROUND_Y, 0), 125.0f, glm::vec3(1.0f)));
 	atstInstances.push_back(placeObject(glm::vec3(-8.0f, GROUND_Y, 50.0f), 90.0f, glm::vec3(1.0f)));
-	sdInstances.push_back(placeObject(glm::vec3(-20.0f, 72.0f, 58.0f), -45.0f, glm::vec3(0.04f)));
-	sdInstances.push_back(placeObject(glm::vec3( 12.0f, 56.0f, 70.0f), -65.0f, glm::vec3(0.04f)));
+	sdInstances.push_back(placeObject(glm::vec3(-20.0f, 72.0f, -13.0f), -45.0f, glm::vec3(0.04f)));
+	sdInstances.push_back(placeObject(glm::vec3( 12.0f, 56.0f, 15.0f), -65.0f, glm::vec3(0.04f)));
 	tfInstances.push_back(placeObject(glm::vec3(-15.0, 32, 7), 0.0f, glm::vec3(1.0f)));
 	tfInstances.push_back(placeObject(glm::vec3(0.0, 37, 5), 0.0f, glm::vec3(1.0f)));
 	tfInstances.push_back(placeObject(glm::vec3(15.0, 32, 5), 0.0f, glm::vec3(1.0f)));
@@ -745,10 +841,10 @@ void instantiateObjects() {
 	archInstances.push_back(placeObject(glm::vec3( 30.0f, GROUND_Y,   0.0f),  90.0f, glm::vec3(1.0f)));
 
 	// towers
-	tower01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y,  -30.0f),  180.0f, glm::vec3(1.0f)));
-	tower01Instances.push_back(placeObject(glm::vec3( 30.0f, GROUND_Y,  -30.0f),  180.0f, glm::vec3(1.0f)));
-	tower01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y,   30.0f),  0.0f, glm::vec3(1.0f)));
-	tower01Instances.push_back(placeObject(glm::vec3( 30.0f, GROUND_Y,   30.0f),  0.0f, glm::vec3(1.0f)));
+	tower01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y-0.05f,  -30.0f),  180.0f, glm::vec3(1.0f)));
+	tower01Instances.push_back(placeObject(glm::vec3( 30.0f, GROUND_Y-0.05f,  -30.0f),  180.0f, glm::vec3(1.0f)));
+	tower01Instances.push_back(placeObject(glm::vec3(-30.0f, GROUND_Y-0.05f,   30.0f),  0.0f, glm::vec3(1.0f)));
+	tower01Instances.push_back(placeObject(glm::vec3( 30.0f, GROUND_Y-0.05f,   30.0f),  0.0f, glm::vec3(1.0f)));
 
 	// wall front
 	house01Instances.push_back(placeObject(glm::vec3( -8.0f, GROUND_Y, -30.0f), 90.0f, glm::vec3(1.0f)));
@@ -953,16 +1049,11 @@ void instantiateObjects() {
 	prop03Instances.push_back(placeObject(glm::vec3( 25.0f, GROUND_Y, -25.0f),   0.0f, glm::vec3(1.0f)));
 	prop05Instances.push_back(placeObject(glm::vec3(-25.0f, GROUND_Y,  25.0f),  30.0f, glm::vec3(1.0f)));
 
-	addColliders(house01Instances, 2.0f);
+	addColliders(house01Instances, 2.2f);
 	addColliders(house02Instances, 2.5f);
-	addColliders(tower01Instances, 2.5f);
-	addColliders(tower02Instances, 2.5f);
+	addColliders(tower01Instances, 6.0f);
+	addColliders(tower02Instances, 4.0f);
 	addColliders(vapInstances,     0.5f);
 	addColliders(crate01Instances, 0.6f);
 	addColliders(crate02Instances, 0.6f);
-	addColliders(prop01Instances,  0.7f);
-	addColliders(prop02Instances,  0.7f);
-	addColliders(prop03Instances,  0.7f);
-	addColliders(prop04Instances,  0.7f);
-	addColliders(prop05Instances,  0.7f);
 }
