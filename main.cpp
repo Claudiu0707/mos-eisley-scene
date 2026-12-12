@@ -71,8 +71,8 @@ bool firstMouse = true,					// prevent mouse jumps at the start (when a and y de
 GLboolean pressedKeys[1024];
 
 // shadow map resolution (I have a large orthographic projection and to ensure shadows have a good quality => higher resolution)
-constexpr unsigned int SHADOW_WIDTH = 16384;  // 4096 | 8192
-constexpr unsigned int SHADOW_HEIGHT = 16384; // 4096 | 8192
+constexpr unsigned int  SHADOW_WIDTH = 4096;  // 4096 | 8192 | 16384
+constexpr unsigned int SHADOW_HEIGHT = 4096; // 4096 | 8192 | 16384
 
 // shaders
 gps::Shader mainShader;		// light, shadow, and fog
@@ -563,9 +563,10 @@ void initFBO() {
 
 glm::mat4 computeLightSpaceTrMatrix() {
 	// these values ensure each object is within the orthogonal view and has a shadow
-	glm::mat4 lightView = glm::lookAt(lightDir * 100.0f, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+	glm::vec3 camPos = glm::vec3(glm::inverse(view)[3]);
+	glm::mat4 lightView = glm::lookAt(camPos + lightDir * 100.0f, camPos + glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
 	const GLfloat near_plane = 5.0f, far_plane = 200.0f;
-	glm::mat4 lightProjection = glm::ortho(-65.0f, 85.0f, -45.0f, 55.0f, near_plane, far_plane);
+	glm::mat4 lightProjection = glm::ortho(-40.0f, 40.0f, -45.0f, 55.0f, near_plane, far_plane);
 	glm::mat4 lightSpaceTrMatrix = lightProjection * lightView;
 	return lightSpaceTrMatrix;
 }

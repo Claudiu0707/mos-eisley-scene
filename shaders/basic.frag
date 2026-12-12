@@ -57,11 +57,19 @@ float computeShadow() {
 
     if (normalizedCoords.z > 1.0f) return 0.0f;
 
-    float closestDepth = texture(shadowMap, normalizedCoords.xy).r;
     float currentDepth = normalizedCoords.z;
-
     float bias = 0.0002f;
-    return currentDepth - bias > closestDepth ? 1.0f : 0.0f;
+
+    float shadow = 0.0f;
+    vec2 texelSize = 1.0f / vec2(textureSize(shadowMap, 0));
+    for (int x = -1; x <= 1; x++) {
+        for (int y = -1; y <= 1; y++) {
+            // because the texture is set to clamp to border, a sample outside the texture returns a closestDepth of 1.0 => no shadow
+            float closestDepth = texture(shadowMap, normalizedCoords.xy + vec2(x, y) * texelSize).r;
+            shadow += (currentDepth - bias > closestDepth) ? 1.0f : 0.0f;
+        }
+    }
+    return shadow / 9.0f;
 }
 
 void computePointLight(vec3 lightPos) {
@@ -115,4 +123,5 @@ void main()
 
     float fogFactor = computeFog();
     fColor = mix(fogColor, vec4(color, 1.0f), fogFactor);
+    // fColor = vec4(color, 1.0f);
 }
